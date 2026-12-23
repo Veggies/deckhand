@@ -1,0 +1,62 @@
+id: docker-08
+track: docker
+number: 8
+name: Where did my data go?
+xp: 150
+user: root
+briefing: |
+  The guestbook was updated, and now all 12 entries are gone. Get them back.
+goals:
+  - "Version 2.0 of the guestbook loads on port 8080"
+  - "All 12 entries are on the page"
+  - "The entries are saved in a named volume"
+practise:
+  - 'Copying files out of a stopped container and into a running one.'
+  - "Keeping a container's data in a volume."
+  - 'Replacing a container without losing its data.'
+hints:
+  - |
+    The new container never had those entries. The old one kept them in its own files, so check whether it still exists.
+  - |
+    Run `docker ps -a` to see stopped containers too, then run `docker logs` on both guestbook containers. Each log says which file the entries are in and how many there are.
+  - |
+    The stopped `guestbook-old` container still has every entry in `/data/entries.txt`. Copy that file out with `docker cp`. Then replace `guestbook` with a new container that has a volume connected to `/data` (that's the `-v` option), and copy the file into it.
+guide:
+  - Run `docker ps -a`. `guestbook` is running, and the old container is still there as `guestbook-old`, stopped.
+  - Run `docker logs guestbook-old`. It started with 12 entries in `/data/entries.txt`.
+  - Run `docker logs guestbook`. This one started with 0, because a new container doesn't get the old one's files. It made its own empty `/data/entries.txt`.
+  - Run `cd /work`, then `docker cp guestbook-old:/data/entries.txt .` to copy the file out of the old container. Run `cat entries.txt` and check that all 12 entries are in it.
+  - Run `docker rm -f guestbook`. You can't connect a volume to a container that already exists, so this one has to be replaced. It has no entries to lose.
+  - Run `docker run -d --name guestbook -p 8080:80 -v guestbook-data:/data guestbook:2.0`. A volume is a folder that Docker stores outside of any container, so it's still there after the container is removed. `-v` connects one named `guestbook-data` to `/data`, where the guestbook keeps its entries.
+  - Run `docker cp entries.txt guestbook:/data/` to copy the entries into the volume.
+  - Run `curl http://localhost:8080`. All 12 entries are back.
+  - To see the volume do its job, run the same `docker rm -f` and `docker run` commands again, then the same `curl`. The entries are still there, and you didn't have to copy anything.
+  - Run `validate` to test your fix.
+solution:
+  - cd /work
+  - docker cp guestbook-old:/data/entries.txt .
+  - docker rm -f guestbook
+  - docker run -d --name guestbook -p 8080:80 -v guestbook-data:/data guestbook:2.0
+  - docker cp entries.txt guestbook:/data/
+debrief:
+  issue: |
+    The guestbook saves its entries in `/data/entries.txt`, and that file was stored inside the old container. The new container started with an empty one. You could only get the entries back because the old container hadn't been removed yet.
+  fix:
+    - command: |-
+        docker cp guestbook-old:/data/entries.txt .
+        docker rm -f guestbook
+        docker run -d --name guestbook -p 8080:80 -v guestbook-data:/data guestbook:2.0
+        docker cp entries.txt guestbook:/data/
+      parts:
+        - ["`docker cp`", "Copies files into or out of a container, even a stopped one"]
+        - ["`guestbook-old:/data/entries.txt`", "A file in a container, written as the container's name, a colon and the path"]
+        - ["`-v guestbook-data:/data`", "Connects the volume `guestbook-data` to the container's `/data` folder (short for `--volume`)"]
+  note: |
+    Removing a container never removes a volume that has a name. To delete it, you have to run `docker volume rm guestbook-data` yourself. `docker volume ls` lists all of them.
+
+    The part of `-v` before the colon can also be the path of a folder outside the container, like `-v /work/photos:/photos`. The container then uses that folder directly. That's called a bind mount.
+  seen: |
+    A new Django project keeps its database in a single file, `db.sqlite3`, right next to the code. Run it in a container without a volume and every new version starts without the data people added.
+  question: What happens to the data in a container when you stop it, and when you remove it?
+  answer: |
+    Stopping a container keeps its files, and they're still there when you start it again. Removing it deletes every file that was written in it. Data in a volume with a name survives both.

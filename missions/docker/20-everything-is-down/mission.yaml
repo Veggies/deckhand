@@ -1,0 +1,93 @@
+id: docker-20
+track: docker
+number: 20
+name: Everything is down
+xp: 300
+user: root
+briefing: |
+  The market site is down, and there's more than one thing wrong with it. The project is in `/work/market`.
+goals:
+  - "The database, API and web containers are running, and the database and API are healthy"
+  - "The page on port 8080 shows all 26 products"
+  - "The database has a memory limit of 128 MB or less"
+practise:
+  - 'Working through several faults in one Compose project.'
+  - 'Using logs, container states and `docker inspect` to find the cause of each one.'
+hints:
+  - |
+    The web container waits for the API, and the API waits for the database, so start with the database. After each fix, start the project in `/work/market` again and look at the first container that still has a problem. You've seen most of these faults in earlier missions.
+  - |
+    Run `docker compose ps -a` to find the container that failed, then use `docker compose logs` with its service name and `docker inspect` on the container. Compare what you find with `compose.yaml`. If a port is taken, `docker ps` shows which container has it. Once the page loads without products, run `docker volume ls` and check which volume `db` uses.
+  - |
+    There are five faults. The memory limit of `db` is too low for its 40 MB cache. `DB_HOST` has to be the name of the database service, `db`. The `maintenance-page` container still has port 8080, so remove it. `LISTEN_ADDRESS` has to be `0.0.0.0`, or `web` can't connect to `api`. The products are in the `market-db` volume, but `db` uses a new, empty one, so set `name` and `external` for the volume at the bottom of `compose.yaml`.
+guide:
+  - Run `cd /work/market`, then `docker compose ps -a`. `db` has the status `Exited (137)`. The other two are only `Created`, because they're waiting for `db`.
+  - Run `docker compose logs db`. It ends after `Reserving 40 MB of memory for the cache`. You know 137 from Mission 17, so run `docker inspect -f '{{.State.OOMKilled}}' market-db-1`. It prints `true`.
+  - "Run `nano compose.yaml` and change `mem_limit: 16m` to `mem_limit: 128m`."
+  - Run `docker compose up -d`. After some seconds it ends with `dependency failed to start`, and now it names `market-api-1`.
+  - Run `docker compose logs api`. It can't connect to `database:5432`, and `bad address` means that name doesn't exist. In `compose.yaml` the service is called `db`.
+  - Change `DB_HOST` to `db` in `compose.yaml`, and run `docker compose up -d` again. `api` becomes healthy, but now `web` can't start. The error says `Bind for 0.0.0.0:8080 failed`, the same port conflict as in Mission 4.
+  - Run `docker ps`. The `maintenance-page` container has port 8080. It only shows a message that the site is moving, so remove it with `docker rm -f maintenance-page`. Then run `docker compose up -d` again, and everything starts.
+  - Run `curl http://localhost:8080`. The page says `Connection refused`. Run `docker compose logs api` and you'll see `Listening on 127.0.0.1:3000`, the fault from Mission 18. The health check runs inside the container, so `api` still counts as healthy.
+  - Change `LISTEN_ADDRESS` to `0.0.0.0` in `compose.yaml`, and run `docker compose up -d` again. Then run `curl http://localhost:8080`. The page loads, but it says `0 products`.
+  - Run `docker volume ls`. Compose created `market_market-data` for this project, and that's the one `db` uses. Look in the other one with `docker run --rm -v market-db:/data busybox:1.37 cat /data/products.csv`. It has the 26 products.
+  - |-
+    At the bottom of `compose.yaml`, add these two lines under `market-data:`. Start them with four spaces.
+
+        name: market-db
+        external: true
+
+    `name` is the volume's real name, and `external` tells Compose that it already exists.
+  - Run `docker compose up -d`. Compose replaces the `db` container. It also warns that it's leaving the old `market_market-data` volume alone. You can ignore that, because the volume is empty.
+  - Run `curl http://localhost:8080`. The page shows 26 products.
+  - Run `validate` to test your fix.
+solution:
+  - cd /work/market
+  - |-
+    sed -i 's/mem_limit: 16m/mem_limit: 128m/' compose.yaml
+  - |-
+    sed -i 's/DB_HOST: database/DB_HOST: db/' compose.yaml
+  - |-
+    sed -i 's/LISTEN_ADDRESS: 127.0.0.1/LISTEN_ADDRESS: 0.0.0.0/' compose.yaml
+  - |-
+    sed -i 's/^  market-data:/&\n    name: market-db\n    external: true/' compose.yaml
+  - docker rm -f maintenance-page
+  - docker compose up -d
+debrief:
+  issue: |
+    The `market` project had five faults, and most of them only showed up once you'd fixed the one before.
+
+    - `db` needs 40 MB for its cache but had a memory limit of 16 MB, so it was killed.
+    - `api` looked for the database under the name `database`. The service is called `db`.
+    - The `maintenance-page` container still had port 8080, so `web` couldn't start.
+    - `api` only listened on `127.0.0.1`, so `web` couldn't connect to it.
+    - `db` used a new, empty volume. The products were in `market-db`.
+  fix:
+    - command: |-
+        # The lines to change in compose.yaml
+        services:
+          api:
+            environment:
+              DB_HOST: db
+              LISTEN_ADDRESS: 0.0.0.0
+          db:
+            mem_limit: 128m
+        volumes:
+          market-data:
+            name: market-db
+            external: true
+      parts:
+        - ["`name: market-db`", "The volume's real name"]
+        - ["`external: true`", "Tells Compose that the volume already exists, so it doesn't create it or delete it"]
+    - command: |-
+        docker rm -f maintenance-page
+        docker compose up -d
+  note: |
+    A health check only tests what its command tests. The one for `api` connects from inside the container, so it passes even when other containers can't connect.
+
+    Compose puts the project name in front of every volume it creates. That's how `market-data` in the file turned into `market_market-data`.
+  seen: |
+    Moving a Compose project to a new machine is a good way to end up here. The `compose.yaml` gets copied, while the volumes, the `.env` file and the containers already running on that machine are easy to forget. It's normal to fix one error and get a different one.
+  question: A Compose project has several containers and nothing works. Where do you start?
+  answer: |
+    With the container that the others depend on. Find it with `docker compose ps -a`, then read its log and check its state. Fix one problem and run `docker compose up -d` again. A different error usually means that fix worked and you've reached the next problem.

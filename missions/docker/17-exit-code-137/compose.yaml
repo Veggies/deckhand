@@ -1,0 +1,10 @@
+services:
+  sales-report:
+    image: sales-report:2.1
+    container_name: sales-report
+    mem_limit: 20m
+    environment:
+      REPORT_DATE: "2026-12-21"
+    volumes:
+      - ./orders.csv:/orders.csv:ro
+      - ./reports:/reports

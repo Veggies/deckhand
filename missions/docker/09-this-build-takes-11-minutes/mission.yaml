@@ -1,0 +1,71 @@
+id: docker-09
+track: docker
+number: 9
+name: This build takes 11 minutes
+xp: 150
+user: root
+briefing: |
+  Change one page of the handbook and the build installs every package all over again. The Dockerfile is in `/work/handbook`.
+goals:
+  - "The `handbook` image still works"
+  - "Changing a page doesn't install the packages again"
+practise:
+  - 'Reading `docker build` output to see which steps get repeated.'
+  - 'Ordering Dockerfile steps so Docker can use the build cache.'
+hints:
+  - |
+    The packages get installed again even though only a page changed. Look at the order of the steps in the Dockerfile.
+  - |
+    Go to `/work/handbook` and run `docker build -t handbook .`, then change some text in `pages/index.html` and run the same build again. The first step that isn't marked `CACHED` is where the trouble starts. Check which files that step copies.
+  - |
+    `COPY . /handbook/` copies the pages before the packages are installed, so one changed page makes Docker repeat both steps. Before the `RUN` step, copy only `install.sh` and `packages.txt`, because that's all the install needs. Copy everything else after `RUN`, then build again.
+guide:
+  - Run `cd /work/handbook`, then `cat Dockerfile`. `COPY` copies every file into the image. Then `RUN`, which runs a command during the build, installs the packages.
+  - Run `docker build -t handbook .`. The `RUN` step takes about 20 seconds.
+  - Run the same command again. This time `COPY` and `RUN` are marked `CACHED`. Docker saves the result of each step in the build cache and reuses it if nothing changed.
+  - Run `nano pages/index.html`, change `9:00` to `8:30`, then save and exit.
+  - Run `docker build -t handbook .` again and you're back to waiting. A page changed, so Docker repeats the `COPY` step and every step after it, including the install.
+  - Run `cat install.sh`. The only other file it reads is `packages.txt`, so the install step needs just those two.
+  - |-
+    Run `nano Dockerfile` and change it to this:
+
+        FROM busybox:1.37
+        COPY install.sh packages.txt /handbook/
+        RUN sh /handbook/install.sh
+        COPY . /handbook/
+        CMD ["sh", "/handbook/start.sh"]
+  - Run `docker build -t handbook .` again. The packages get installed one more time, because you changed the steps themselves.
+  - Change the time in `pages/index.html` again and build once more. The `RUN` step says `CACHED`, and the build takes a few seconds.
+  - Run `validate` to test your fix.
+solution:
+  - |
+    cd /work/handbook
+    cat > Dockerfile <<'EOF'
+    FROM busybox:1.37
+    COPY install.sh packages.txt /handbook/
+    RUN sh /handbook/install.sh
+    COPY . /handbook/
+    CMD ["sh", "/handbook/start.sh"]
+    EOF
+  - docker build -t handbook .
+debrief:
+  issue: |
+    The Dockerfile copied everything into the image before it installed the packages. Any change to a page changed the result of that `COPY` step, so Docker repeated it and every step after it, including the slow one.
+  fix:
+    - command: |-
+        FROM busybox:1.37
+        COPY install.sh packages.txt /handbook/
+        RUN sh /handbook/install.sh
+        COPY . /handbook/
+        CMD ["sh", "/handbook/start.sh"]
+      parts:
+        - ["`COPY install.sh packages.txt /handbook/`", "Copies only the two files the install needs"]
+        - ["`RUN sh /handbook/install.sh`", "Runs during the build. Docker only repeats it when one of those two files changes, or a step before it"]
+        - ["`COPY . /handbook/`", "Copies everything else, so a changed page only repeats the steps from here on"]
+  note: |
+    Docker checks the two kinds of step differently. For `COPY`, it compares the contents of the files with the last build. For `RUN`, it only looks at the command and the steps before it.
+  seen: |
+    In a Node.js project, copying all the code before `npm install` means every small change downloads all the packages again. That's why most Node Dockerfiles copy `package.json` and `package-lock.json` first, run the install, and copy the code last.
+  question: In what order should you put the steps in a Dockerfile?
+  answer: |
+    Put the steps that rarely change first and the ones that change all the time last. Docker repeats everything after the first changed step, so the later that is, the less it has to redo.

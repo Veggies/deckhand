@@ -1,0 +1,12 @@
+#!/bin/sh
+# Usage: build-page INPUT OUTPUT
+# Turns a text file into a web page. The first line becomes the heading.
+set -eu
+[ $# = 2 ] || { echo "usage: build-page INPUT OUTPUT" >&2; exit 2; }
+[ -f /opt/build-tools/compiler ] || { echo "build-page: /opt/build-tools is missing" >&2; exit 1; }
+mkdir -p "$(dirname "$2")"
+{
+  echo "<h1>$(head -n 1 "$1")</h1>"
+  tail -n +2 "$1" | sed '/^$/d; s|.*|<p>&</p>|'
+} > "$2"
+echo "build-page: wrote $2"

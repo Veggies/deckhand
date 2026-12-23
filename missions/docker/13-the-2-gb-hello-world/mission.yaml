@@ -1,0 +1,93 @@
+id: docker-13
+track: docker
+number: 13
+name: The 2 GB hello world
+xp: 200
+user: root
+briefing: |
+  The image for one small page is 72 MB, and that's way too big. The Dockerfile is in `/work/hello`.
+goals:
+  - "The `hello` image is smaller than 10 MB"
+  - "The Dockerfile still makes the page with `build-page`"
+  - "The page loads on port 80 from the new image"
+practise:
+  - 'Finding out which layers make an image big.'
+  - 'Writing a Dockerfile with two stages.'
+  - 'Moving a running container over to a new image.'
+hints:
+  - |
+    The image is almost as big as the one it was built from. Look at the image sizes, and at what the Dockerfile starts from.
+  - |
+    Run `docker images`, then `docker history hello` to see how big each layer is. After that, run `cat /work/hello/Dockerfile`. Which files does the container need when it runs, and which ones only help build the page?
+  - |
+    There's only one stage in the Dockerfile, so the build tools end up in the finished image. Name the first `FROM` with `AS` and add a second stage that starts from `busybox:1.37`. In that one, use `COPY --from` to get `/www` from the first stage, and add `start.sh` and `CMD`. Then build `hello` again and replace the container.
+guide:
+  - Run `docker images`. `hello` and `build-tools` both use about 72 MB, and `busybox` uses less than 3. Real images like this often reach 1 or 2 GB. These are smaller so they don't fill your disk.
+  - Run `docker history hello` to list the image's layers, with the newest at the top. Every Dockerfile step that adds or changes files makes a new layer. The page and `start.sh` only take a few kB each, and the layer with `install-tools` takes about 60 MB.
+  - Run `cd /work/hello`, then `cat Dockerfile`. It starts from `build-tools:1.4`, so the finished image includes all the tools. Only `build-page` uses them, to turn `page.txt` into a web page.
+  - |-
+    Run `nano Dockerfile` and change the file to this.
+
+        FROM build-tools:1.4 AS build
+        COPY page.txt /src/page.txt
+        RUN build-page /src/page.txt /www/index.html
+
+        FROM busybox:1.37
+        COPY --from=build /www /www
+        COPY start.sh /start.sh
+        CMD ["sh", "/start.sh"]
+
+    Each `FROM` starts a new stage, and `AS build` names the first one. Only the last stage becomes your image. `COPY --from=build` takes the finished page from the first stage and leaves the tools behind. The web server that `start.sh` runs is included in `busybox:1.37`.
+  - Run `docker build -t hello .`, then `docker images`. `hello` is down to less than 3 MB.
+  - Run `docker stop hello`, then `docker rm hello`. The container is still running from the old image, so you have to replace it.
+  - Run `docker run -d --name hello -p 80:80 hello`.
+  - Run `curl http://localhost`. It still says `Hello, world`.
+  - Run `validate` to test your fix.
+solution:
+  - cd /work/hello
+  - |
+    cat > Dockerfile <<'EOF'
+    FROM build-tools:1.4 AS build
+    COPY page.txt /src/page.txt
+    RUN build-page /src/page.txt /www/index.html
+
+    FROM busybox:1.37
+    COPY --from=build /www /www
+    COPY start.sh /start.sh
+    CMD ["sh", "/start.sh"]
+    EOF
+  - docker build -t hello .
+  - docker stop hello
+  - docker rm hello
+  - docker run -d --name hello -p 80:80 hello
+debrief:
+  issue: |
+    The Dockerfile had one stage, and it started from `build-tools:1.4`, so every file in that image was in `hello` too. You need the tools to build the page, but not to show it. With a second stage, only the finished page goes into an image that starts from `busybox:1.37`.
+  fix:
+    - command: |-
+        FROM build-tools:1.4 AS build
+        COPY page.txt /src/page.txt
+        RUN build-page /src/page.txt /www/index.html
+
+        FROM busybox:1.37
+        COPY --from=build /www /www
+        COPY start.sh /start.sh
+        CMD ["sh", "/start.sh"]
+      parts:
+        - ["`AS build`", "Names the first stage `build`"]
+        - ["The second `FROM`", "Starts a new stage. The last one becomes the image"]
+        - ["`COPY --from=build /www /www`", "Copies the finished page out of the `build` stage instead of your own folder"]
+    - command: |-
+        docker build -t hello .
+        docker stop hello
+        docker rm hello
+        docker run -d --name hello -p 80:80 hello
+  note: |
+    Adding `RUN rm` at the end to delete the tools doesn't make the image smaller. Each step adds a new layer, and the files are still in the layer below it.
+
+    You'll still see `build-tools` in your list of images. You need it to build `hello`, but not to run it.
+  seen: |
+    The official `golang` image takes up hundreds of MB, and a small finished Go program is often around 10. Go Dockerfiles almost always have two stages for that reason, with the compiler in the first and only the program in the second.
+  question: What is a multi-stage build, and why would you use one?
+  answer: |
+    It's a Dockerfile with more than one `FROM`. An early stage has the tools and builds the program, and the last stage copies in only the finished files. You get a smaller image, without tools or source code the program doesn't need when it runs.

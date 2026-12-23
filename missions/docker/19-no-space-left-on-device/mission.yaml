@@ -1,0 +1,81 @@
+id: docker-19
+track: docker
+number: 19
+name: No space left on device
+xp: 300
+user: root
+briefing: |
+  New bookings fail with `No space left on device`. The full disk is `/mnt/docker-disk`, and the project is in `/work/cinema`.
+goals:
+  - "New bookings can be saved"
+  - "At least 30 MB of the disk is free"
+  - "The container with the biggest log is still running, and its log can't grow past 10 MB"
+  - "The `bookings-data` and `bookings-2025` volumes still have their files"
+practise:
+  - "Finding out what's filling the disk that Docker uses."
+  - 'Deleting a volume that nothing uses anymore.'
+  - "Limiting the size of a container's log."
+hints:
+  - |
+    The disk that the bookings app writes to is full, and two things take up most of it. One belongs to a container and the other is a volume.
+  - |
+    Run `docker system df -v` for the size of each volume, and `du -sh /mnt/docker-disk/containers/*` for the space each container's log takes. The folder names are container IDs, so compare them with `docker ps`. For the volumes, look for a big one with 0 in the `LINKS` column.
+  - |
+    Nothing uses the `import-test` volume, and the log of `scanner` has no size limit. Delete the volume first, because Docker needs some free space to create a container. Leave `bookings-2025` alone. Then add a `logging` section with the `max-size` option to `scanner` in `/work/cinema/compose.yaml`, and run `docker compose up -d`.
+guide:
+  - Run `df -h /mnt/docker-disk`. `Use%` is at `100%`.
+  - Run `docker system df` to see how much space images, containers and volumes take. `RECLAIMABLE` is the part that isn't in use, and that's almost all of the 20 MB in volumes. This overview doesn't include logs.
+  - Run `docker system df -v` for the details, and go to the list of volumes. `LINKS` is how many containers use a volume. Two of them have 0, `import-test` with 16 MB and `bookings-2025` with 4 MB. You have to keep `bookings-2025`, so `import-test` is the one to delete.
+  - Run `du -sh /mnt/docker-disk/containers/*` to see how much space each container's folder takes. One is almost 29 MB. Run `docker ps` and match the start of the folder name with the `CONTAINER ID` column. It's `scanner`.
+  - Run `docker logs --tail 5 scanner`. It writes a `DEBUG` line for every ticket. Docker saves everything a container prints, and by default that log can grow forever.
+  - Run `docker volume rm import-test`. This comes first because Docker can't create a container on a full disk. You get 15 MB back.
+  - |-
+    Run `cd /work/cinema`, then `nano compose.yaml`. Add these lines to the `scanner` service, under its `container_name` line and lined up with it.
+
+        logging:
+          driver: json-file
+          options:
+            max-size: 5m
+            max-file: "2"
+  - Run `docker compose up -d`. Compose replaces the `scanner` container, and the old container's log is deleted with it.
+  - Run `df -h /mnt/docker-disk` again. More than 30 MB is available.
+  - Run `curl -d test http://localhost:8080/cgi-bin/book` to make a test booking. You get `The booking is saved.`
+  - Run `validate` to test your fix.
+solution:
+  - docker volume rm import-test
+  - cd /work/cinema
+  - |-
+    sed -i 's|^    container_name: scanner|&\n    logging:\n      driver: json-file\n      options:\n        max-size: 5m\n        max-file: "2"|' compose.yaml
+  - docker compose up -d
+debrief:
+  issue: |
+    Docker saves everything a container prints in a log file, and by default that file has no size limit. `scanner` prints a line for every ticket, and its log grew until the disk was full. An unused volume, `import-test`, took up another 16 MB. `bookings` writes to the same disk, so it couldn't save anything new.
+  fix:
+    - command: docker volume rm import-test
+      parts:
+        - ["`docker volume rm`", "Deletes a volume and all the files in it"]
+    - command: |-
+        # The lines to change in compose.yaml
+        services:
+          scanner:
+            image: scanner:1.9
+            container_name: scanner
+            logging:
+              driver: json-file
+              options:
+                max-size: 5m
+                max-file: "2"
+      parts:
+        - ["`driver: json-file`", "Saves the log in a file, which is also what Docker does by default"]
+        - ["`max-size: 5m`", "Starts a new log file when the current one reaches 5 MB"]
+        - ['`max-file: "2"`', "Keeps two log files and deletes the oldest, so the log never uses more than about 10 MB"]
+    - command: docker compose up -d
+  note: |
+    Docker only picks up new log settings when it creates a container, so `docker restart` won't do it.
+
+    Be careful with `docker volume prune -a`. It deletes every volume that no container uses, and here that includes `bookings-2025`. List the unused volumes before you run it.
+  seen: |
+    On a normal Linux machine these logs are in `/var/lib/docker/containers`. It takes months for one to fill the disk, and then everything on that disk fails at the same time. The container that caused it often looks fine.
+  question: The disk of a Docker server is full. Where do you look?
+  answer: |
+    Start with `df -h` to see which disk is full, then `docker system df` for the space that images, containers and volumes use. That doesn't include log sizes, so check `/var/lib/docker/containers` as well. Set `max-size` and `max-file` so your logs can't grow forever.

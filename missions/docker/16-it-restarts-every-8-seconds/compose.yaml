@@ -1,0 +1,12 @@
+services:
+  stockroom:
+    image: stockroom:3.2
+    container_name: stockroom
+    restart: always
+    ports:
+      - "8080:80"
+    volumes:
+      - stock-data:/data
+
+volumes:
+  stock-data:

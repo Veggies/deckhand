@@ -1,0 +1,108 @@
+id: docker-12
+track: docker
+number: 12
+name: The app starts before the database
+xp: 200
+user: root
+briefing: |
+  The shop is down. The app crashes right after Compose starts it. The Compose file is in `/work/shop`.
+goals:
+  - "The database has a health check that only passes when it's ready"
+  - "The app waits until the database is healthy"
+  - "The shop page on port 80 lists the products"
+practise:
+  - 'Reading the logs of several containers together.'
+  - 'Adding a health check to a service.'
+  - "Making one service wait until another one's ready."
+hints:
+  - |
+    The app stopped shortly after it started, but the database kept going. Put their logs side by side and look at the times.
+  - |
+    Run `cd /work/shop`, then `docker compose logs -t` to see both logs with times. Compare when `app` gets its error with when `db` is ready to accept connections. Then run `cat compose.yaml` and look at `depends_on`.
+  - |
+    `app` tries to connect while `db` is still reading its data files, so make it wait. The `shop-db` image has a command named `db-ready` that only succeeds when the database accepts connections. Give `db` a `healthcheck` that runs it, with enough retries to keep failing for longer than 10 seconds. Then change `depends_on` in `app` to wait for `db` with the condition `service_healthy`.
+guide:
+  - Run `cd /work/shop`, then `docker compose ps -a`. `shop-app-1` has the status `Exited (1)`, and `shop-db-1` is up.
+  - Run `docker compose logs -t`. The `-t` option adds the time to each line. `app` got `Connection refused` and stopped, and `db` was only ready about 10 seconds later. If you don't see that second line yet, wait a few seconds and run it again.
+  - Run `cat compose.yaml`. `depends_on` only has the name `db`, so Compose starts `app` as soon as the `db` container has started. It doesn't check whether the database inside is ready.
+  - |-
+    Run `nano compose.yaml` and change the file to this. `app` gets a longer `depends_on`, and `db` gets a `healthcheck`.
+
+        services:
+          app:
+            image: shop-app
+            environment:
+              DB_HOST: db
+            ports:
+              - "80:80"
+            depends_on:
+              db:
+                condition: service_healthy
+
+          db:
+            image: shop-db
+            healthcheck:
+              test: ["CMD", "db-ready"]
+              interval: 2s
+              retries: 15
+
+    A health check is a command that Docker keeps running inside a container at a fixed interval. `db-ready` ends with exit code 0 when the database accepts connections, and that's when Docker marks the container as `healthy`.
+  - Run `docker compose down` to remove both containers, so they start from scratch.
+  - Run `docker compose up -d`. It takes more than 10 seconds now, because Compose waits for `db` to be healthy before it starts `app`.
+  - Run `docker compose ps`. Both containers are up, and the status of `shop-db-1` includes `(healthy)`.
+  - Run `curl http://localhost`. The page lists the products.
+  - Run `validate` to test your fix.
+solution:
+  - cd /work/shop
+  - |
+    cat > compose.yaml <<'EOF'
+    services:
+      app:
+        image: shop-app
+        environment:
+          DB_HOST: db
+        ports:
+          - "80:80"
+        depends_on:
+          db:
+            condition: service_healthy
+
+      db:
+        image: shop-db
+        healthcheck:
+          test: ["CMD", "db-ready"]
+          interval: 2s
+          retries: 15
+    EOF
+  - docker compose down
+  - docker compose up -d
+debrief:
+  issue: |
+    `db` needs about 10 seconds before it accepts connections. `app` started right after the `db` container, got `Connection refused` and stopped. Running `docker compose up -d` a second time would've worked, but only because `db` is ready by then.
+  fix:
+    - command: |-
+        # The lines to change in compose.yaml
+        services:
+          app:
+            depends_on:
+              db:
+                condition: service_healthy
+          db:
+            healthcheck:
+              test: ["CMD", "db-ready"]
+              interval: 2s
+              retries: 15
+      parts:
+        - ["`condition: service_healthy`", "Waits until the health check of `db` passes, not just until the container has started"]
+        - ["`test:`", "The command Docker runs inside the container. `CMD` means the rest of the list is the command"]
+        - ["`interval: 2s`", "Runs the check every 2 seconds instead of every 30"]
+        - ["`retries: 15`", "Marks the container as `unhealthy` after 15 failed checks in a row instead of 3"]
+  note: |
+    Don't leave out `retries`. With a 2-second interval and the default of 3 retries, `db` would be `unhealthy` after about 6 seconds. Compose would give up with `dependency failed to start`, and `app` would never start.
+
+    `depends_on` only matters while Compose is starting things. If the database restarts later, the app has to reconnect by itself.
+  seen: |
+    Postgres sets up its files the first time it starts, which takes a few seconds. In automated tests every start is a first start, so the tests fail now and then and pass when you run them again. Postgres comes with a command for this health check, `pg_isready`.
+  question: Why isn't `depends_on` with only a service name enough to make an app wait for its database?
+  answer: |
+    It only waits for the container to start, and the database inside still needs time before it accepts connections. Give the database a health check and use `condition: service_healthy` in `depends_on`, so the app waits until that check passes.

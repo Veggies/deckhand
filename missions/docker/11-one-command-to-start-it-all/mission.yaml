@@ -1,0 +1,119 @@
+id: docker-11
+track: docker
+number: 11
+name: One command to start it all
+xp: 200
+user: root
+briefing: |
+  The shop is down. Bring it back up with Docker Compose. The old start commands are in `/work/shop/README.md`.
+goals:
+  - "`/work/shop` has a Compose file for the web, API and database containers"
+  - "Compose started all three containers"
+  - "The shop page on port 80 lists the products"
+practise:
+  - 'Writing a Compose file.'
+  - 'Turning `docker run` options into Compose settings.'
+  - 'Starting and listing several containers with one command.'
+hints:
+  - |
+    Docker Compose starts several containers from one file, called `compose.yaml`. You have to write that file. Everything that goes in it is in the README in `/work/shop`, where each `docker run` command becomes one service.
+  - |
+    Run `cat /work/shop/README.md` and look at the image name, the `-e` option and the `-p` option of each `docker run` command. Then run `docker ps`, because the old containers are still there and one of them has port 80.
+
+    Here's a Compose file with one service named `blog`. The spaces at the start of a line show what belongs together.
+
+        services:
+          blog:
+            image: blog-page
+            environment:
+              LANGUAGE: en
+            ports:
+              - "8080:80"
+  - |
+    Remove the old containers first with `docker stop` and `docker rm`, because the old `web` has port 80. Then write `/work/shop/compose.yaml` with the services `web`, `api` and `db`. They all need `image`, `web` and `api` need `environment`, and only `web` needs `ports`. Start everything with `docker compose up` and the `-d` option.
+guide:
+  - Run `cd /work/shop`, then `cat README.md`. It lists the image and the options for each container.
+  - Run `docker ps`. `web`, `api` and `db` were all started by hand, and `web` has port 80. It's the same conflict as in Mission 4, so they have to go first.
+  - Run `docker stop web api db`, then `docker rm web api db`. You won't lose the products, because they're part of the `shop-db` image.
+  - |-
+    Run `nano compose.yaml` and type this in. Use spaces at the start of the lines, because Compose doesn't accept tabs.
+
+        services:
+          web:
+            image: shop-web
+            environment:
+              API_HOST: api
+            ports:
+              - "80:80"
+          api:
+            image: shop-api
+            environment:
+              DB_HOST: db
+          db:
+            image: shop-db
+
+    Each service describes one container. `environment` sets the same variables as `-e`, and `ports` does the same thing as `-p`.
+  - Run `docker compose up -d`. Compose creates a container for each service, plus a network where they find each other by service name. If you get an error with a line number, compare the spaces in that line with the text above.
+  - Run `docker compose ps`. All three are up.
+  - Run `curl http://localhost`. The page lists a mug, a shirt and a poster.
+  - Run `docker compose down` to stop and remove all three, then `docker compose up -d` to bring them back. Those two commands replace everything in the README.
+  - Run `curl http://localhost` again. The products are still listed.
+  - Run `validate` to test your fix.
+solution:
+  - cd /work/shop
+  - docker stop web api db
+  - docker rm web api db
+  - |
+    cat > compose.yaml <<'EOF'
+    services:
+      web:
+        image: shop-web
+        environment:
+          API_HOST: api
+        ports:
+          - "80:80"
+      api:
+        image: shop-api
+        environment:
+          DB_HOST: db
+      db:
+        image: shop-db
+    EOF
+  - docker compose up -d
+debrief:
+  issue: |
+    `api` was started without `-e DB_HOST=db`, so it didn't know which database to connect to and the page had no products. One missing option in one of three long commands was enough to break the shop.
+  fix:
+    - command: |-
+        # compose.yaml
+        services:
+          web:
+            image: shop-web
+            environment:
+              API_HOST: api
+            ports:
+              - "80:80"
+          api:
+            image: shop-api
+            environment:
+              DB_HOST: db
+          db:
+            image: shop-db
+      parts:
+        - ["`services:`", "Starts the list of containers"]
+        - ["`web:`", "The service's name. Other containers in the file use it to find this one"]
+        - ["`environment:`", "Sets variables in the container, like `-e API_HOST=api`"]
+        - ["`ports:`", "Publishes port 80 of the container on port 80, like `-p 80:80`"]
+    - command: docker compose up -d
+      parts:
+        - ["`docker compose`", "Reads `compose.yaml` in the folder you're in"]
+        - ["`up`", "Creates the network and the containers in the file, and starts them"]
+  note: |
+    A Compose container is named after the folder, the service and a number, like `shop-web-1`. In `docker compose` commands you use just the service name, for example `docker compose logs api`.
+
+    After you change `compose.yaml`, run `docker compose up -d` again. It only replaces the containers whose settings are different.
+  seen: |
+    WordPress needs two containers, one for the site and one for its MySQL database. Leave `WORDPRESS_DB_HOST` out of a long `docker run` command and both containers can start fine, but the site only says "Error establishing a database connection".
+  question: Why would you use Docker Compose instead of `docker run` commands?
+  answer: |
+    One file holds the options for every container, so one command starts them all the same way every time. You can keep that file with the code and review changes to it. Compose also sets up a network where the containers find each other by service name.

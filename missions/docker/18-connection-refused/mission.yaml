@@ -1,0 +1,64 @@
+id: docker-18
+track: docker
+number: 18
+name: Connection refused
+xp: 300
+user: root
+briefing: |
+  The helpdesk page can't connect to its API, so you can't see any tickets. The project is in `/work/helpdesk`.
+goals:
+  - "The helpdesk page on port 8080 shows all 5 tickets"
+  - "`http://localhost:3000/tickets.json` lists all 5 tickets"
+practise:
+  - 'Testing a connection from inside a container, from another container and from outside.'
+  - 'Finding out which address a program listens on.'
+  - 'Overriding a setting that comes from an image.'
+hints:
+  - |
+    Test whether the API answers from inside its own container and from the web container. If it only answers itself, look in its log for the address it listens on.
+  - |
+    In `/work/helpdesk`, run `docker compose exec api wget -qO- http://127.0.0.1:3000/tickets.json`, then the same request from the other container with `docker compose exec web wget -qO- http://api:3000/tickets.json`. Then find the `Listening on` line in `docker compose logs api`.
+  - |
+    `api` listens on `127.0.0.1`, which only takes connections from inside its own container. The address comes from the `HOST` variable in the image. Override it in `compose.yaml` by setting `HOST` to `0.0.0.0` in the `environment` of `api`, then run `docker compose up -d`.
+guide:
+  - Run `cd /work/helpdesk`, then `docker compose ps`. Both containers are up, and port 3000 of `api` is published.
+  - Run `curl http://localhost:8080`. The page says `Connection refused`, followed by the address of the `api` container.
+  - Run `curl http://localhost:3000/tickets.json`. This one fails with `Connection reset by peer`. Docker accepts the connection, but it can't pass it on to the API.
+  - Run `docker compose exec api wget -qO- http://127.0.0.1:3000/tickets.json` to send the same request from inside the `api` container. You get the tickets, so the API itself works.
+  - Run `docker compose exec web wget -qO- http://api:3000/tickets.json` to try it from the `web` container. You get `Connection refused` again. The name `api` was found, but nothing accepts connections at that address.
+  - Run `docker compose exec api netstat -tln` to list the addresses that programs in the `api` container listen on. Port 3000 is on `127.0.0.1:3000`. You know from Mission 7 that `localhost` in a container is the container itself. `127.0.0.1` is the same thing, so a program that listens there only accepts connections from inside its own container.
+  - Run `cat api/Dockerfile` to see where the address comes from. The `ENV` line sets `HOST=127.0.0.1` in the image.
+  - |-
+    Run `nano compose.yaml` and add these two lines to the `api` service, under its `image` line. `environment` starts right below the `i` of `image`.
+
+        environment:
+          HOST: 0.0.0.0
+  - Run `docker compose up -d`, then `docker compose logs api`. It's listening on `0.0.0.0:3000` now, which stands for every address the container has.
+  - Run `curl http://localhost:8080` and `curl http://localhost:3000/tickets.json` again. Both show the 5 open tickets.
+  - Run `validate` to test your fix.
+solution:
+  - cd /work/helpdesk
+  - |-
+    sed -i 's|^    image: helpdesk-api:2.0|&\n    environment:\n      HOST: 0.0.0.0|' compose.yaml
+  - docker compose up -d
+debrief:
+  issue: |
+    `api/Dockerfile` sets `HOST=127.0.0.1`. In a container, that address is private to the container, so nothing outside `api` could connect even though `web` is on the same network and port 3000 is published. Publishing a port sends traffic to the container's network address, and the program has to be listening there.
+  fix:
+    - command: |-
+        # The lines to change in compose.yaml
+        services:
+          api:
+            image: helpdesk-api:2.0
+            environment:
+              HOST: 0.0.0.0
+      parts:
+        - ["`HOST: 0.0.0.0`", "Makes the API listen on every address of the container, instead of the `127.0.0.1` from the image"]
+    - command: docker compose up -d
+  note: |
+    You can also change `HOST` in `api/Dockerfile` and run `docker compose up -d --build`, which builds the image again and replaces the container. That's the better fix if the image is yours, because then it works everywhere.
+  seen: |
+    Flask, Vite and Rails all listen on `localhost` by default during development, so other people on your Wi-Fi can't open your unfinished app. Put one in a container without changing that and you'll get `Connection reset by peer` from outside, while the same request works fine through `docker exec`.
+  question: A container is running and its port is published, but connections to it fail. What could be wrong?
+  answer: |
+    Check which address the program listens on. If it's only `127.0.0.1`, it doesn't accept anything from outside the container, and it has to listen on `0.0.0.0`. If the address is right, check the port. It has to match the one in the port mapping.

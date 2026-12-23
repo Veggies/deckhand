@@ -1,0 +1,14 @@
+services:
+  api:
+    build: ./api
+    image: helpdesk-api:2.0
+    ports:
+      - "3000:3000"
+
+  web:
+    build: ./web
+    image: helpdesk-web:1.7
+    environment:
+      API_URL: http://api:3000
+    ports:
+      - "8080:80"

@@ -1,0 +1,56 @@
+id: podman-01
+track: podman
+number: 1
+name: Same command, no daemon
+xp: 100
+user: root
+briefing: |
+  Your team's disk monitor is down. The disk monitor is a small program that prints how full the disk is every 5 seconds. It ran in a container on an old server, and your team just moved it to a new server. The script that starts the disk monitor, `/work/start.sh`, fails on the new server, so the monitor won't start. Your terminal is on the new server with the `disk-monitor:1.0` image copied onto it.
+
+  The old server used Docker to run its containers. The new server has Podman instead, which is another tool that runs programs in containers.
+  - An image is a read-only package that holds a program and the files it needs to run.
+  - A container is what Podman creates from an image to run that program.
+  - A daemon is a program that keeps running in the background. Docker needs a daemon to run containers, but Podman doesn't.
+goals:
+  - 'A container named `monitor` is running in Podman on the new server'
+  - 'The `monitor` container was created from the `disk-monitor:1.0` image'
+  - 'The disk monitor is working, and `podman logs monitor` shows a new disk report every 5 seconds'
+practise:
+  - 'Running a container with Podman.'
+  - 'Listing containers and reading their output.'
+  - 'Using a Docker command on a server that has Podman.'
+hints:
+  - |
+    The disk monitor won't start, and a script is supposed to start it. Run the script and see what happens.
+  - |
+    Run `bash /work/start.sh` and read the error, then run `cat /work/start.sh` to see the command inside the script. Which program does the script try to run, and is that program on the new server?
+  - |
+    The error says `docker: command not found` because Docker isn't installed on the new server. Podman's `run` command accepts the same options as Docker's. Run the command from the script yourself, with `podman` in place of `docker`.
+guide:
+  - 'Run `bash start.sh` to see the error, and `cat start.sh` to see the command that the script runs.'
+  - 'Run `podman images` to list the images on the new server. Podman shows the monitor''s image as `localhost/disk-monitor` with the tag `1.0`. A tag is the version label of an image, and `localhost/` means the image wasn''t downloaded from the internet.'
+  - 'Run the command from `start.sh` again, with `podman` in place of `docker`. The `-d` option runs the container in the background, and Podman prints a long ID when the container has started.'
+  - 'Run `podman ps` to list the running containers. `monitor` should be in the list. `podman ps -a` also lists containers that have stopped.'
+  - 'Run `podman logs monitor` to read what the container has printed. Run it again after 5 seconds and you should see a new line.'
+  - 'If Podman says the name `monitor` is already in use, an earlier attempt left a container behind. Remove it with `podman rm -f monitor`, then run your command again. The monitor stores no data, so nothing is lost.'
+  - 'If disk reports fill your terminal, your command was missing `-d`. Press `Ctrl+C` to stop the container, remove it with `podman rm -f monitor`, and run the command again with `-d`.'
+solution:
+  - 'podman run -d --name monitor disk-monitor:1.0'
+debrief:
+  issue: |
+    The `start.sh` script runs the `docker` command, but Docker isn't installed on the new server. The `disk-monitor:1.0` image was copied to the new server, but no container was ever created from it.
+  fix:
+    - command: 'podman run -d --name monitor disk-monitor:1.0'
+      parts:
+        - ['podman run', 'Creates a container from an image and starts it']
+        - ['-d', 'Runs the container in the background, so you get your prompt back. It''s short for `--detach`']
+        - ['--name monitor', 'Names the container `monitor`. Without this, Podman picks a random name']
+        - ['disk-monitor:1.0', 'The image to use, followed by its tag']
+  note: |
+    The container keeps running after the `podman` command ends because Podman starts a small process called `conmon` for each container. `conmon` saves the container's output, which is what `podman logs` shows.
+
+    You can also keep a script like `start.sh` working by changing `docker` to `podman` inside it. On many Linux systems you can install the `podman-docker` package instead, which adds a `docker` command that runs Podman.
+  seen: |
+    A company moves its servers to Red Hat Enterprise Linux, which provides Podman and doesn't include Docker. Scripts that call `docker` fail there until someone changes them or installs `podman-docker`.
+  question: 'What is the main difference between how Docker and Podman run containers?'
+  answer: 'The `docker` command sends requests to a daemon, and the daemon runs the containers. Podman has no daemon, so the `podman` command starts each container itself.'

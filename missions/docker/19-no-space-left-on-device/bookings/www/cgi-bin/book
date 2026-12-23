@@ -1,0 +1,11 @@
+#!/bin/sh
+# Saves the text that is sent as a new booking.
+text=$(head -c 200)
+file=/data/booking-$(date +%s)-$$.txt
+if error=$( { echo "$text" > "$file"; } 2>&1 ); then
+  printf 'Content-Type: text/plain\r\n\r\nThe booking is saved.\n'
+else
+  rm -f "$file"
+  echo "ERROR Could not save $file: ${error##*: }" | tee /proc/1/fd/1 >/dev/null
+  printf 'Status: 500 Internal Server Error\r\nContent-Type: text/plain\r\n\r\nThe booking could not be saved: %s\n' "${error##*: }"
+fi

@@ -1,0 +1,16 @@
+services:
+  bookings:
+    image: bookings:5.1
+    container_name: bookings
+    ports:
+      - "8080:80"
+    volumes:
+      - bookings-data:/data
+
+  scanner:
+    image: scanner:1.9
+    container_name: scanner
+
+volumes:
+  bookings-data:
+    name: bookings-data

@@ -1,0 +1,5 @@
+1001 1 mug $12 card
+1002 2 poster $16 card
+1003 1 shirt $20 invoice
+1004 4 mug $48 card
+1005 1 poster $8 card

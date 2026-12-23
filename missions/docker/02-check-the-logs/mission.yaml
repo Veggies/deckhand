@@ -1,0 +1,49 @@
+id: docker-02
+track: docker
+number: 2
+name: Check the logs
+xp: 100
+user: root
+briefing: |
+  The orders app is down. Its container stopped right after it started.
+goals:
+  - "A container named `orders` is running"
+  - "The app is taking live orders"
+practise:
+  - 'Finding containers that have stopped.'
+  - "Reading a container's log."
+  - 'Starting a container with a name and an environment variable.'
+hints:
+  - |
+    Docker keeps a stopped container and everything its program printed. Find the container and read its log.
+  - |
+    Run `docker ps -a` to list every container, including the stopped ones. Then run `docker logs` with the container's name after it. The error tells you which setting is missing.
+  - |
+    The program needs `ORDERS_MODE` set to `live`. That's an environment variable, a setting a program reads when it starts. Start a new container from the `orders` image with `docker run -d`, and before the image name, use `--name` to call it `orders` and `-e` to set the variable.
+guide:
+  - Run `docker ps`. The list is empty, because it only shows running containers.
+  - Run `docker ps -a` to include the stopped ones. There's a container called `brave_turing`, made from the `orders` image, with the status `Exited (1)`. The 1 is the program's exit code, and anything other than 0 means it ended with an error.
+  - Run `docker logs brave_turing`. A container's log is whatever its program printed. The last line says `ORDERS_MODE` isn't set, and that `live` is the value for real orders.
+  - Run `docker run -d --name orders -e ORDERS_MODE=live orders`. `-e` sets an environment variable, which is a setting a program reads when it starts. The first `orders` is the container's name and the last one is the image. If Docker says the name `/orders` is already in use, remove the container from your last try with `docker rm -f orders` and run this again.
+  - Run `docker ps`. The `orders` container is up.
+  - Run `docker logs orders`. The last line says the service is taking live orders.
+  - Run `validate` to test your fix.
+solution:
+  - docker run -d --name orders -e ORDERS_MODE=live orders
+debrief:
+  issue: |
+    The `orders` program won't run without the environment variable `ORDERS_MODE`. The container was started without it, so the program printed an error and quit. When a container's program quits, the container stops.
+  fix:
+    - command: docker run -d --name orders -e ORDERS_MODE=live orders
+      parts:
+        - ["`--name orders`", "Names the container `orders`, so it doesn't get a random name"]
+        - ["`-e ORDERS_MODE=live`", "Sets the environment variable `ORDERS_MODE` to `live` in the container (short for `--env`)"]
+  note: |
+    Restarting the old container gives you the same error. You can't add an environment variable to a container that already exists, so you need a new one.
+
+    Docker's options have to go before the image name. Anything after it is treated as the command to run in the container.
+  seen: |
+    The official `postgres` image does exactly this. Start it without `POSTGRES_PASSWORD` and it stops right away. `docker ps` shows nothing, and the reason is in `docker logs`.
+  question: A container stops right after you start it. How do you find out why?
+  answer: |
+    Read its log. Run `docker ps -a` to get the container's name and exit code, then run `docker logs` with that name to see what the program printed before it quit.

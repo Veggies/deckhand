@@ -1,0 +1,83 @@
+id: chef-01
+track: chef
+number: 1
+name: Hello, recipe
+xp: 100
+user: root
+briefing: |
+  Your team's website is missing its home page. The file for the home page, `/var/www/html/index.html`, doesn't exist on the server, so the website returns `404 Not Found`. Your terminal is on the server that runs the website.
+
+  Chef is a tool that configures servers from files.
+  - A recipe is a file that describes the state a server should have. Your team's recipe is `/work/hello.rb`.
+  - A resource is one item in a recipe, such as a file or a service.
+  - `chef-client` is the command that applies a recipe. It reads the recipe and changes the server until the server matches it.
+
+  Your team's recipe already describes `health.txt`, a page that monitoring tools request to see whether the website is up, but it doesn't describe the home page yet. Add the home page to the recipe, then apply the recipe.
+
+  This game uses Cinc, the community build of Chef. You still type `chef-client`, but you will see the name Cinc in its output.
+goals:
+  - 'The home page is available, and `http://localhost` returns a page that contains the text `Hello, recipe`'
+  - 'The recipe `/work/hello.rb` creates `/var/www/html/index.html` with that text if the file is missing'
+  - 'The recipe still creates `/var/www/html/health.txt`, and `http://localhost/health.txt` still returns `ok`'
+practise:
+  - 'Reading a recipe and finding the resources in it.'
+  - 'Describing a file with a `file` resource.'
+  - 'Applying a recipe with `chef-client` and reading its output.'
+hints:
+  - |
+    The website is running, but its home page is missing. Look at what your team's recipe describes and what it leaves out.
+  - |
+    Run `cat /work/hello.rb` to read the recipe. It has a `file` resource for `health.txt`. Is there one for `/var/www/html/index.html`?
+  - |
+    The recipe has no `file` resource for the home page. Open the recipe with `nano /work/hello.rb` and add a second resource below the first one, in this form:
+
+    file '/path/to/file' do
+      content 'the text inside the file'
+    end
+
+    Then run `chef-client --local-mode /work/hello.rb` to apply the recipe.
+guide:
+  - "Run `curl http://localhost` to request the home page. The web server answers `404 Not Found`."
+  - "Run `cat /work/hello.rb` to read the recipe. Recipe files end in `.rb` because they are written in Ruby, a programming language. The line that starts with `#` is a comment for people, and the client ignores it. The first line of the resource gives its type, `file`, and the path of the file. The `content` line gives the text inside the file, and `end` closes the resource."
+  - "Open the recipe with `nano /work/hello.rb`. You can use `vim` instead if you already know it."
+  - "Below the existing resource, add a second `file` resource for `/var/www/html/index.html`, and set its `content` to `Hello, recipe`. Copy the shape of the first resource, including the quotes, `do` and `end`."
+  - "In `nano`, press Ctrl+O and then Enter to save, and Ctrl+X to close the editor."
+  - "Run `chef-client --local-mode /work/hello.rb` to apply the recipe. The run takes a few seconds."
+  - "Read the output. `Redirecting to cinc-client` means that `chef-client` started the Cinc version of the command. `create new file /var/www/html/index.html` means the client created the page, and the line that starts with `+` shows the text it added. `up to date` next to `health.txt` means that file already matched the recipe, so the client left it alone. If you see `SyntaxError`, compare the quotes, `do` and `end` in your resource with the first one."
+  - "You can ignore the warning about an empty run list. A run list is the list of recipes assigned to a server, and this server has none because you gave the client a recipe file directly."
+  - "Run `curl http://localhost` again to see the page, then run `validate`."
+solution:
+  - |
+    cat >> /work/hello.rb <<'EOF'
+
+    file '/var/www/html/index.html' do
+      content 'Hello, recipe'
+    end
+    EOF
+  - chef-client --local-mode /work/hello.rb
+debrief:
+  issue: |
+    Your team's recipe, `/work/hello.rb`, had no resource for the home page, so `chef-client` never created `/var/www/html/index.html`. The client only manages what a recipe describes. The web server had no file to return for `http://localhost`, so it answered `404 Not Found`.
+  fix:
+    - command: |
+        file '/var/www/html/index.html' do
+          content 'Hello, recipe'
+        end
+      parts:
+        - ["`file`", "The resource type, which tells Chef that this resource describes a file"]
+        - ["`'/var/www/html/index.html'`", "The path of the file"]
+        - ["`do` and `end`", "Mark the start and the end of the resource's settings"]
+        - ["`content 'Hello, recipe'`", "The text the file should contain"]
+    - command: chef-client --local-mode /work/hello.rb
+      parts:
+        - ["`chef-client`", "Compares the server with the recipe and changes whatever doesn't match"]
+        - ["`--local-mode`", "Uses the recipe on this machine instead of asking a Chef server, which is a central machine that stores recipes for many servers"]
+        - ["`/work/hello.rb`", "The recipe to apply"]
+  note: |
+    If you run the same command again, the client reports `0/2 resources updated`, because both files already match the recipe. If someone deletes or edits the home page, the next run puts it back.
+
+    Creating `index.html` by hand also makes the page appear, but the recipe wouldn't know about it. The page would be missing again on the next server your team sets up from that recipe.
+  seen: |
+    A team keeps its recipes in Git, and `chef-client` runs on every server on a schedule. To change a file on all of the servers, someone changes the recipe, and each server applies it on its next run.
+  question: What is the difference between a recipe and a shell script?
+  answer: A shell script lists commands to run in order. A recipe describes the state the server should have, and the Chef client compares the server with it and changes only what doesn't match.

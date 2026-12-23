@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Starts the network and three servers, then keeps the container running.
+set -eu
+deckhand-servers reset web1 web2 web3
+touch /run/deckhand-started
+exec sleep infinity

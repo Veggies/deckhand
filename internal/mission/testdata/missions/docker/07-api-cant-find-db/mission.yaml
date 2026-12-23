@@ -1,0 +1,33 @@
+id: docker-07
+track: docker
+number: 7
+name: The API can't find the database
+xp: 150
+briefing: |
+  The shop's website is returning errors, and the `api` container won't
+  stop restarting. The `db` container, however, is running normally.
+
+  This is a second paragraph.
+goals:
+  - The `api` container stays running and doesn't crash.
+  - The `api` container can connect to the `db` container by name.
+practise: [Container logs, Networks]
+hints:
+  - Run `docker logs api` and read the log output.
+  - "`ENOTFOUND db` means Docker didn't find a match for `db`."
+  - Run `docker inspect` on both containers.
+guide: [Read the logs., Connect the networks.]
+solution: ["docker network connect data-net api"]
+debrief:
+  issue: |
+    `api` and `db` were on different Docker networks. Containers can only find each other by name if they're both on the same user-defined network, which is a network you create yourself with `docker network create` or Compose.
+  fix:
+    - command: docker network connect data-net api
+      parts:
+        - ["`docker network connect`", Adds a container to a network]
+        - ["`data-net`", "The network that `db` is already on, <not> the default & bridge network that every container joins when you do not name one"]
+        - [api, The container you're adding]
+  note: "`api` stays on its old network too, so the website can still reach it."
+  seen: Someone moves a service into its own Compose project.
+  question: Why can't containers on the default bridge network find each other by name?
+  answer: Docker only provides DNS for container names on networks you create.

@@ -1,0 +1,12 @@
+services:
+  app:
+    image: shop-app
+    environment:
+      DB_HOST: db
+    ports:
+      - "80:80"
+    depends_on:
+      - db
+
+  db:
+    image: shop-db

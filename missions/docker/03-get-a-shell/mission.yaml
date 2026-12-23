@@ -1,0 +1,54 @@
+id: docker-03
+track: docker
+number: 3
+name: Get a shell
+xp: 100
+user: root
+briefing: |
+  A container is running, but its status page is stuck on `Down for maintenance`.
+goals:
+  - "The container is still running"
+  - "The status page loads instead of the maintenance message"
+practise:
+  - 'Opening a shell in a running container.'
+  - "Reading and changing a container's files."
+hints:
+  - |
+    The container is running, and its own program is sending the maintenance page. Look at the files next to that program, inside the container.
+  - |
+    Run `docker exec -it status-page sh` to open a shell in the container (a shell runs the commands you type). List the files in `/app` with `ls`, and read the one about maintenance with `cat`.
+  - |
+    The program sends the maintenance page for as long as `/app/maintenance.on` exists. Delete the file with `rm` in the container's shell, then leave with `exit`.
+guide:
+  - Run `docker ps`. This time the container is up, so the program hasn't crashed.
+  - Run `docker logs status-page`. It answered the last requests with `503 maintenance page`, so it's sending that page on purpose.
+  - "Run `docker exec -it status-page sh` to open a shell in the container. A container has its own files, and the shell lets you look around in them. Your prompt changes to `/app #`, which means you're in the container's `/app` folder."
+  - Run `ls`. You'll see `maintenance.on`, `server.sh` and `www`.
+  - Run `cat maintenance.on` to read that file. It's about a database upgrade on Sunday, December 20, and nobody deleted it afterward.
+  - Run `rm maintenance.on` to delete it.
+  - Run `exit` to get back to your normal prompt. The container keeps running, and `validate` only works out here.
+  - Run `docker exec status-page wget -qO- http://127.0.0.1`. `docker exec` can also run a single command without opening a shell. This one requests the page and prints it, and you'll see the state of each service.
+  - Run `validate` to test your fix.
+solution:
+  - docker exec -it status-page sh
+  - rm maintenance.on
+  - exit
+debrief:
+  issue: |
+    The program in `status-page` checks for the file `/app/maintenance.on` and sends the maintenance page if it's there. The file was created for a database upgrade and never got deleted.
+  fix:
+    - command: |-
+        docker exec -it status-page sh
+        rm maintenance.on
+        exit
+      parts:
+        - ["`docker exec`", "Runs a command in a container that's already running"]
+        - ["`-it`", "Connects your keyboard and screen to the command, so you can type in the shell (short for `--interactive --tty`)"]
+        - ["`sh`", "The command to run, which is the container's shell"]
+  note: |
+    Restarting the container doesn't help, because it keeps its changed files. A new container from the same image wouldn't have the file at all. Changes you make in a container never end up in the image.
+  seen: |
+    WordPress works like this. It creates a file named `.maintenance` during an update, and if the update fails halfway, every visitor sees "Briefly unavailable for scheduled maintenance" until you delete that file.
+  question: What's the difference between `docker run` and `docker exec`?
+  answer: |
+    `docker run` creates a new container from an image and starts it. `docker exec` runs an extra command in a container that's already running.

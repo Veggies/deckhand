@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stands in for a compiler and its libraries. The files have no useful content.
+mkdir -p /opt/build-tools
+dd if=/dev/urandom of=/opt/build-tools/compiler bs=1M count=8 2>/dev/null
+yes 'a line in a library' | head -c 52000000 > /opt/build-tools/libraries
+rm /bin/install-tools

@@ -1,0 +1,4 @@
+2026-11-20 10:05  shop:1.4  deployed
+2026-12-04 09:30  shop:1.5  deployed
+2026-12-04 11:10  shop:1.4  deployed again, because 1.5 charges for one item when a customer orders several
+2026-12-18 16:45  shop:2.0  deployed

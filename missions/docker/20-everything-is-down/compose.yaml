@@ -1,0 +1,36 @@
+services:
+  web:
+    image: market-web:4.0
+    ports:
+      - "8080:80"
+    environment:
+      API_URL: http://api:3000
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api:
+    image: market-api:4.0
+    environment:
+      DB_HOST: database
+      LISTEN_ADDRESS: 127.0.0.1
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/health"]
+      interval: 2s
+      retries: 5
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: market-db:8.2
+    mem_limit: 16m
+    volumes:
+      - market-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:5432/products.csv"]
+      interval: 2s
+      retries: 5
+
+volumes:
+  market-data:

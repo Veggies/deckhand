@@ -1,0 +1,72 @@
+id: docker-10
+track: docker
+number: 10
+name: Works on my machine
+xp: 150
+user: root
+briefing: |
+  The price list on port 8080 is down. Another container runs the same image on port 8081, and that one works. Fix the image in `/work/prices` and build it as `prices:1.1`.
+goals:
+  - "The `prices:1.1` image has every file it needs"
+  - "Port 8080 runs `prices:1.1` and only uses files from the image"
+  - "Port 8080 shows the same prices as port 8081"
+  - "Port 8081 still works"
+practise:
+  - 'Comparing two containers made from the same image.'
+  - 'Fixing a Dockerfile and building a new version of an image.'
+  - 'Replacing a container and giving it the right settings.'
+hints:
+  - |
+    Both containers come from the same image, so the difference is in how they were started. Find out why the one for port 8080 stops, then compare the two.
+  - |
+    Run `docker logs prices` to read the error. Then run `docker inspect` on both containers and compare `Mounts` and `Env`.
+  - |
+    `prices-dev` works because it uses the `/work/prices` folder and has a `CURRENCY` setting. The image itself only contains `start.sh`. Change the `COPY` step in the Dockerfile to copy all the files, and build the image as `prices:1.1`. Then replace `prices` with a container from that image, with the same `CURRENCY` value as `prices-dev`.
+guide:
+  - Run `docker ps -a`. Both containers were made from `prices:1.0`, but `prices` has the status `Exited (1)`.
+  - Run `docker logs prices`. The program can't open `/prices/header.html`.
+  - Run `cd /work/prices`, then `ls` and `cat Dockerfile`. The folder has `header.html` and `prices.csv`, but the `COPY` step only copies `start.sh` into the image.
+  - Run `docker inspect prices-dev` and look for `Mounts`. The `/work/prices` folder is connected to `/prices` in the container. That's the bind mount from the end of Mission 8, and it's how `prices-dev` gets the files the image doesn't have.
+  - Find `Env` in the same output. It has `CURRENCY=CAD`. Run `docker inspect prices` and you'll see neither the mount nor the setting.
+  - |-
+    Run `nano Dockerfile` and change the `COPY` step, so the file looks like this:
+
+        FROM busybox:1.37
+        COPY . /prices/
+        CMD ["sh", "/prices/start.sh"]
+  - Run `docker build -t prices:1.1 .` to build the fixed image.
+  - Run `docker rm -f prices`, then `docker run -d --name prices -p 8080:80 -e CURRENCY=CAD prices:1.1`. This one gets all its files from the image.
+  - Run `curl http://localhost:8080` and `curl http://localhost:8081`. Both print the same price list.
+  - Run `validate` to test your fix.
+solution:
+  - |
+    cd /work/prices
+    cat > Dockerfile <<'EOF'
+    FROM busybox:1.37
+    COPY . /prices/
+    CMD ["sh", "/prices/start.sh"]
+    EOF
+  - docker build -t prices:1.1 .
+  - docker rm -f prices
+  - docker run -d --name prices -p 8080:80 -e CURRENCY=CAD prices:1.1
+debrief:
+  issue: |
+    The Dockerfile only copied `start.sh`, so the `prices:1.0` image had no `header.html` and no `prices.csv`. You couldn't tell from `prices-dev`, because it read those files straight from `/work/prices` through a bind mount. It was also started with `CURRENCY=CAD`, and `prices` wasn't.
+  fix:
+    - command: |-
+        FROM busybox:1.37
+        COPY . /prices/
+        CMD ["sh", "/prices/start.sh"]
+    - command: |-
+        docker build -t prices:1.1 .
+        docker rm -f prices
+        docker run -d --name prices -p 8080:80 -e CURRENCY=CAD prices:1.1
+      parts:
+        - ["`-t prices:1.1`", "Names the image `prices` and gives it the tag `1.1`, so `1.0` stays as it was"]
+  note: |
+    Bind mounts are great while you're writing a program, because the container sees every file change without a new build. Before you release an image, start a container from it without the mount and check that it still works.
+  seen: |
+    Compose files for development often mount the whole project folder with `.:/app`. Add a file, forget to copy it in the Dockerfile, and everything works on your machine for weeks. The first time you find out is when the image runs somewhere else.
+  question: A container works on a developer's computer, but a container from the same image fails on the server. What do you compare?
+  answer: |
+    Read the failing container's log first. Then run `docker inspect` on both and compare the mounted folders and the settings passed with `-e`. Check the networks and the image version too.

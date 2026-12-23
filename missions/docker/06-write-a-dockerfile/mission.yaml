@@ -1,0 +1,74 @@
+id: docker-06
+track: docker
+number: 6
+name: Write a Dockerfile
+xp: 150
+user: root
+briefing: |
+  The menu page has no image yet. Build one from the files in `/work/menu` and start it. Use `busybox:1.37` as the base image.
+goals:
+  - "You have an image named `menu`"
+  - "A container from that image starts the page without an extra command"
+  - "The page loads on port 8080"
+practise:
+  - 'Writing a Dockerfile.'
+  - 'Editing a file with `nano`.'
+  - 'Building an image and starting a container from it.'
+hints:
+  - |
+    Docker builds an image from a Dockerfile, a text file with the steps to follow. There isn't one yet, so you're writing it. Start by finding out which file in `/work/menu` starts the page.
+  - |
+    Run `ls /work/menu`, then `cat /work/menu/start.sh`. The image needs both files, and the container has to run `start.sh` when it starts. In a Dockerfile, `COPY` adds files and `CMD` sets the command to run.
+  - |
+    Create `/work/menu/Dockerfile` with three steps. `FROM` names the base image, `COPY` puts the files in a folder in the image, and `CMD` runs `start.sh` from that folder with `sh`. Build it with `docker build` and name it `menu`. Then start a container that publishes its port 80 on port 8080.
+guide:
+  - Run `cd /work/menu`, then `ls`. There are two files, `index.html` and `start.sh`.
+  - Run `cat start.sh`. It starts a web server on port 80 that shows the files in its own folder, so both files have to be in the same folder in the image.
+  - |-
+    Run `nano Dockerfile`. That creates the file and opens it in `nano`, a text editor that runs in the terminal. Type these three lines:
+
+        FROM busybox:1.37
+        COPY . /menu/
+        CMD ["sh", "/menu/start.sh"]
+
+    `FROM` names the image you build on, called the base image. `COPY` copies files into your image, and the dot means everything in the folder you're building from. `CMD` sets the command a container runs when it starts. Press `Ctrl+O` and then `Enter` to save, then `Ctrl+X` to exit. You'll use `nano` in a lot of the later missions.
+  - Run `docker build -t menu .` to build the image. `-t` gives it a name, and the dot tells Docker to use the files in the current folder. If it fails with `failed to read dockerfile`, run `ls` and check that the file is called exactly `Dockerfile`.
+  - Run `docker images`. Your `menu` image has the tag `latest`, which Docker adds when you don't pick one.
+  - Run `docker run -d -p 8080:80 menu` to start a container. You don't need a command after `menu`, because `CMD` already sets it.
+  - Run `curl http://localhost:8080`. You get the menu. If you still have to change the Dockerfile, build the image again, remove this container with `docker rm -f` and its name, and start a new one. A running container keeps using the image it was started from.
+  - Run `validate` to test your fix.
+solution:
+  - |
+    cd /work/menu
+    cat > Dockerfile <<'EOF'
+    FROM busybox:1.37
+    COPY . /menu/
+    CMD ["sh", "/menu/start.sh"]
+    EOF
+  - docker build -t menu .
+  - docker run -d -p 8080:80 menu
+debrief:
+  issue: |
+    The page's files were there, but Docker can only start a container from an image, and it needs a Dockerfile to build one.
+  fix:
+    - command: |-
+        FROM busybox:1.37
+        COPY . /menu/
+        CMD ["sh", "/menu/start.sh"]
+      parts:
+        - ["`FROM busybox:1.37`", "Starts from the `busybox:1.37` image, which includes a shell and a web server"]
+        - ["`COPY . /menu/`", "Copies every file in the build folder to `/menu/` in the image"]
+        - ['`CMD ["sh", "/menu/start.sh"]`', "Sets the command a container runs when it starts. Each word is its own item in the list"]
+    - command: |-
+        docker build -t menu .
+        docker run -d -p 8080:80 menu
+      parts:
+        - ["`-t menu`", "Names the image `menu` (short for `--tag`)"]
+        - ["`.`", "The folder with the Dockerfile and the files to copy. The dot means the current folder"]
+  note: |
+    An image holds a copy of your files from the moment you built it. If you edit `index.html` in `/work/menu`, the page stays the same until you build again and start a new container.
+  seen: |
+    Look for a file named `Dockerfile` in the main folder of almost any web project on GitHub. In a lot of teams, a service such as GitHub Actions builds a new image from it after every change to the code.
+  question: What's the difference between `docker build` and `docker run`?
+  answer: |
+    `docker build` follows the steps in a Dockerfile and gives you an image. `docker run` creates a container from an image and starts it.

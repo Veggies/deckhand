@@ -1,0 +1,61 @@
+id: docker-16
+track: docker
+number: 16
+name: It restarts every 8 seconds
+xp: 300
+user: root
+briefing: |
+  A container keeps restarting. It never stays up for long. The project is in `/work/stockroom`.
+goals:
+  - "The container stays running"
+  - "The page on port 8080 shows all 14 items"
+  - "The container still restarts by itself after a crash"
+practise:
+  - 'Finding out why a container keeps restarting.'
+  - 'Reading restart counts, exit codes and events.'
+  - "Changing a file in a volume when its container won't stay up."
+hints:
+  - |
+    The container starts, runs for a few seconds and stops, over and over. The program says why every time, so read its log first.
+  - |
+    Run `docker logs --tail 5 stockroom` and read the line with `ERROR`. It asks whether another copy of Stockroom is using the volume. You can check that with `docker ps -a --filter volume=stockroom_stock-data`.
+  - |
+    `stockroom` is the only container that uses the volume. `/data/stockroom.lock` was left there when the program was killed, and the program won't start while that file exists. Delete only that file, from a temporary `busybox:1.37` container with the `stockroom_stock-data` volume, then restart `stockroom`.
+guide:
+  - Run `docker ps -a`. You'll catch `stockroom` either `Up` for a few seconds or `Restarting (1)`. The 1 is the program's exit code, so it stopped with an error.
+  - Run `docker logs --tail 5 stockroom` to see the last five lines of the log. The `ERROR` line says `/data/stockroom.lock` already exists, and asks whether another copy of Stockroom is using `/data`. If you don't see it, wait a few seconds and try again.
+  - Run `docker inspect -f '{{.RestartCount}} {{.HostConfig.RestartPolicy.Name}}' stockroom`. With `-f` you only get the fields you name. The first is how many times Docker has restarted the container. The second is its restart policy, which tells Docker whether to start a container again after its program stops. Here it's `always`.
+  - Run `docker events --since 2m --filter container=stockroom --filter event=start --filter event=die --format '{{.Action}}'`. This prints every start and stop from the last two minutes, then waits for new ones. Press `Ctrl+C` to get your prompt back.
+  - Run `docker ps -a --filter volume=stockroom_stock-data`. `stockroom` is the only container that uses the volume, so there's no other copy.
+  - Run `docker run --rm -v stockroom_stock-data:/data busybox:1.37 cat /data/stockroom.lock`. It's the temporary container trick from Mission 14, and this time it reads a file. The file names the container that made it. Compare that ID with `docker ps -a` and you'll see it's `stockroom` itself.
+  - Run `docker run --rm -v stockroom_stock-data:/data busybox:1.37 rm /data/stockroom.lock` to delete the file. The stock list is in a different file, `stock.csv`.
+  - Run `docker restart stockroom` so you don't have to wait for Docker's next try.
+  - Run `docker ps`. This time `stockroom` stays `Up`.
+  - Run `curl http://localhost:8080`. The page shows all 14 items.
+  - Run `validate` to test your fix.
+solution:
+  - docker run --rm -v stockroom_stock-data:/data busybox:1.37 rm /data/stockroom.lock
+  - docker restart stockroom
+debrief:
+  issue: |
+    `/data/stockroom.lock` is a lock file. The program creates it when it starts and deletes it when it stops normally, so that two copies never change the same data. This time the program was killed before it could delete the file, and because the file is in a volume, it was still there after every restart.
+
+    Each time, the program waited 8 seconds for the file to disappear, then stopped with exit code 1. The restart policy `always` made Docker start it again.
+  fix:
+    - command: |-
+        docker run --rm -v stockroom_stock-data:/data busybox:1.37 rm /data/stockroom.lock
+        docker restart stockroom
+      parts:
+        - ["`docker run --rm -v ...`", "Starts a temporary container that can reach the volume's files"]
+        - ["`docker restart`", "Stops a container and starts it again"]
+  note: |
+    `docker exec` only works while a container is running, and this one was only up for a few seconds at a time. That's why you need the second container.
+
+    Always check that no other container uses the volume before you delete a lock file. If another copy is still running, both change the same data and can damage it.
+
+    Docker doubles the pause between restarts, up to one minute. Once the container has run for at least 10 seconds, the pause goes back to the start.
+  seen: |
+    Rails has a famous version of this. It writes `tmp/pids/server.pid` when it starts, and if the container gets killed and the file is still there, the next start fails with "A server is already running". Many Rails images delete that file every time they start.
+  question: A container keeps restarting. How do you find out why?
+  answer: |
+    Read what the program says before it stops, with `docker logs`. Then get its exit code and restart count with `docker inspect`. The restart policy only repeats the failure, so you have to fix whatever makes the program stop.

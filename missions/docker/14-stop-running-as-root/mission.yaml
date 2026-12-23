@@ -1,0 +1,86 @@
+id: docker-14
+track: docker
+number: 14
+name: Stop running as root
+xp: 200
+user: root
+briefing: |
+  The feedback page was shut down because it runs as `root`. Bring it back without `root`. The project is in `/work/feedback`.
+goals:
+  - "The app doesn't run as `root`"
+  - "The page on port 80 shows the 3 old messages"
+  - "New messages are saved in the volume"
+practise:
+  - "Setting an image's user with `USER`."
+  - 'Finding out who owns the files a program has to change.'
+  - 'Changing the owner of files in an image and in a volume.'
+hints:
+  - |
+    The Dockerfile never says which user runs the program, so it's `root`. Once you change the user, the program can't change some of its own files anymore. The container's logs tell you which ones.
+  - |
+    Add `USER app` to the Dockerfile, build the image again and start it with `docker compose up -d`. Then read the error in `docker compose logs`. There are two places with files that `root` owns, one in the image and one in the volume.
+  - |
+    `root` owns both `/app` and the volume. For `/app`, add `--chown=app` to the `COPY` line and build again. For `/data`, get the volume's name from `docker volume ls`, then start a `busybox:1.37` container with that volume and run `chown -R 1000` on the folder where you mount it.
+guide:
+  - Run `cd /work/feedback`, then `cat Dockerfile` and `cat compose.yaml`. The Dockerfile creates a user named `app` but never uses it, because there's no `USER` line. The Compose file mounts the volume `messages` at `/data`.
+  - |-
+    Run `nano Dockerfile`. Add `--chown=app` to the `COPY` line and put `USER app` below it, so you end up with this.
+
+        FROM busybox:1.37
+        RUN adduser -D -u 1000 app
+        COPY --chown=app app /app
+        USER app
+        CMD ["sh", "/app/start.sh"]
+
+    `USER app` runs the program as `app`. That user can only change files it's allowed to, so `--chown=app` makes it the owner of the files that `COPY` copies.
+  - Run `docker build -t feedback .` to build the image again.
+  - Run `docker compose up -d`, then `docker compose ps -a`. The container stopped with `Exited (1)`.
+  - Run `docker compose logs`. The program can't write to `/data/messages.txt`. That file is in the volume and `root` created it, and building a new image doesn't touch the files in a volume.
+  - Run `docker volume ls`. The volume is called `feedback_messages`, because Compose puts the project folder's name in front of `messages`.
+  - Run `docker run --rm -v feedback_messages:/data busybox:1.37 ls -ln /data`. This starts a temporary container with the same volume and lists the files in it. The third column is the owner's ID, and 0 is `root`.
+  - Run `docker run --rm -v feedback_messages:/data busybox:1.37 chown -R 1000 /data`. `chown` changes who owns a file, and `-R` includes everything inside the folder. You have to use the ID here, because the `busybox:1.37` image has no user named `app`.
+  - Run `docker compose up -d` to start the page again.
+  - Run `docker compose exec web id`. It shows the user ID 1000 and the name `app`.
+  - Run `curl http://localhost`. The 3 old messages are there.
+  - Run `curl -d message=Hello http://localhost` to leave a new one. You get `Thank you for your message.`
+  - Run `validate` to test your fix.
+solution:
+  - cd /work/feedback
+  - |
+    cat > Dockerfile <<'EOF'
+    FROM busybox:1.37
+    RUN adduser -D -u 1000 app
+    COPY --chown=app app /app
+    USER app
+    CMD ["sh", "/app/start.sh"]
+    EOF
+  - docker build -t feedback .
+  - docker run --rm -v feedback_messages:/data busybox:1.37 chown -R 1000 /data
+  - docker compose up -d
+debrief:
+  issue: |
+    Without a `USER` line in the Dockerfile, the program ran as `root`. Adding one isn't enough, because `app` also has to own the files the program changes. `COPY` gives files to `root` by default, and the old container ran as `root` when it created the file in the volume.
+  fix:
+    - command: |-
+        FROM busybox:1.37
+        RUN adduser -D -u 1000 app
+        COPY --chown=app app /app
+        USER app
+        CMD ["sh", "/app/start.sh"]
+      parts:
+        - ["`--chown=app`", "Makes the user `app` the owner of the copied files"]
+        - ["`USER app`", "Runs the program as `app`, the user that the `adduser` line creates"]
+    - command: |-
+        docker build -t feedback .
+        docker run --rm -v feedback_messages:/data busybox:1.37 chown -R 1000 /data
+        docker compose up -d
+      parts:
+        - ["`-v feedback_messages:/data`", "Mounts the volume with the messages in a temporary container"]
+        - ["`chown -R 1000`", "Makes the user with ID 1000 the owner of a folder and everything in it"]
+  note: |
+    Linux stores a file's owner as an ID, not a name. `adduser` gave `app` the ID 1000 in the `feedback` image, so files owned by 1000 in the volume belong to `app`.
+  seen: |
+    OpenShift doesn't run containers as `root` by default. Plenty of images that work fine on a laptop fail there with `Permission denied`, because they write to files that `root` owns.
+  question: Why should the program in a container not run as root?
+  answer: |
+    Whoever breaks into the program gets the rights of its user. If that's root, they can change every file in the container and in its volumes, and getting out of the container is easier too. A user without those rights limits the damage.

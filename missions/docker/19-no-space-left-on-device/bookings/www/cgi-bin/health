@@ -1,0 +1,10 @@
+#!/bin/sh
+# Writes a small file to /data and deletes it again.
+file=/data/.health-$$
+if error=$( { echo ok > "$file"; } 2>&1 ); then
+  rm -f "$file"
+  printf 'Content-Type: text/plain\r\n\r\nok\n'
+else
+  rm -f "$file"
+  printf 'Status: 503 Service Unavailable\r\nContent-Type: text/plain\r\n\r\n%s\n' "${error##*: }"
+fi

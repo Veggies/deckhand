@@ -1,0 +1,3 @@
+#!/bin/sh
+# The image runs no service of its own, so it is ready when the client is installed.
+command -v chef-client >/dev/null

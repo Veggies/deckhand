@@ -1,0 +1,8 @@
+#!/bin/sh
+# Exits with 0 when the database accepts connections, and with 1 when it doesn't.
+if [ "$(echo 'SELECT 1' | nc -w 1 127.0.0.1 5432 2>/dev/null)" = 1 ]; then
+  echo "accepting connections"
+else
+  echo "no response"
+  exit 1
+fi

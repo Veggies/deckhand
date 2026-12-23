@@ -1,0 +1,55 @@
+id: docker-05
+track: docker
+number: 5
+name: 40 dead containers
+xp: 100
+user: root
+briefing: |
+  You've got 40 old report containers piled up. Remove them, then run the report once more without leaving another one behind.
+goals:
+  - "All 40 old report containers are gone"
+  - "The `shop` container is still running"
+  - "The `invoices` container is still there"
+  - "The report ran again and didn't leave a container behind"
+practise:
+  - 'Filtering a long list of containers.'
+  - 'Removing a lot of containers with one command.'
+  - 'Running a container that cleans up after itself.'
+hints:
+  - |
+    There are 42 containers in the full list. `shop` is running and `invoices` is stopped, and both have to stay. Pick out the reports by name, because removing everything that's stopped would take `invoices` too.
+  - |
+    Run `docker ps -a --filter name=report-` to list only the reports. Then look through `docker rm --help` and `docker run --help`. One command can remove many containers, and there's an option that removes a container as soon as it exits.
+  - |
+    You don't have to type 40 names. Add `-q` to the filtered `docker ps -a` command so it prints only container IDs, then put that whole command between `$(` and `)` after `docker rm`. When they're gone, run the `report` image with `--rm` before the image name.
+guide:
+  - Run `docker ps -a`. Among all the reports there are two containers you have to keep, `shop` and `invoices`.
+  - Run `docker ps -a --filter name=report-`. Now you only get containers with `report-` in their name.
+  - Run `docker ps -aq --filter name=report-`. With `-q` you get only the container IDs, which is what `docker rm` needs.
+  - Run `docker rm $(docker ps -aq --filter name=report-)`. The shell runs the part between `$(` and `)` first, then puts the IDs it prints after `docker rm`.
+  - Run `docker ps -a` again. Only `shop` and `invoices` are left. If `invoices` is missing, its files are gone too, because Docker deletes them along with the container. Run `restart` to reset the mission.
+  - Run `docker run --rm report`. The report takes a few seconds and ends with `The report is finished.`
+  - Run `docker ps -a` one last time. `--rm` removed the report's container. If you forgot it, there's a new one in the list with a random name. Remove that one with `docker rm` and run the report again with `--rm`.
+  - Run `validate` to test your fix.
+solution:
+  - docker rm $(docker ps -aq --filter name=report-)
+  - docker run --rm report
+debrief:
+  issue: |
+    Docker keeps a container after its program ends. The report was run every night without `--rm`, so every night left one more container behind.
+  fix:
+    - command: |-
+        docker rm $(docker ps -aq --filter name=report-)
+        docker run --rm report
+      parts:
+        - ["`$(...)`", "Runs the command between the parentheses first and puts its output here"]
+        - ["`-aq`", "Lists all containers (`-a`) and prints only their IDs (`-q`)"]
+        - ["`--filter name=report-`", "Only lists containers with `report-` in their name"]
+        - ["`--rm`", "Removes the container when its program ends"]
+  note: |
+    You'll see `docker container prune` recommended for this. It removes every stopped container, so here it would've taken `invoices` and its files too.
+  seen: |
+    Anything on a schedule does this, such as a nightly backup in cron or tests on a build machine. Nobody notices until `docker ps -a` prints hundreds of lines.
+  question: When would you use `docker run --rm`?
+  answer: |
+    When a container does one job and you don't need it afterward, such as a report, a test run or a backup. Docker removes it as soon as the job ends.

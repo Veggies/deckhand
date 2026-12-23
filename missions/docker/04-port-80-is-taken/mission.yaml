@@ -1,0 +1,56 @@
+id: docker-04
+track: docker
+number: 4
+name: Port 80 is taken
+xp: 100
+user: root
+briefing: |
+  The shop is stuck on version 1.0. Version 2.0 won't start because port 80 is already in use.
+goals:
+  - "Version 2.0 is running in a container named `shop`"
+  - "Port 80 shows version 2.0"
+practise:
+  - 'Finding out which container has a port.'
+  - 'Stopping and removing containers.'
+  - "Publishing a container's port."
+hints:
+  - |
+    Version 1.0 is still answering on port 80, so its container is still running somewhere. Find it.
+  - |
+    Run `docker ps -a` and compare the `PORTS` and `STATUS` columns. Which container has port 80, and did `shop` ever start?
+  - |
+    Stop `shop-old` with `docker stop` to free port 80. The `shop` container that never started is still using the name, so remove it with `docker rm`. Then start `shop` again from `shop:2.0`, with `-p` to connect port 80 to port 8080 in the container.
+guide:
+  - Run `docker ps -a`. `shop` has the status `Created`, which means it never started. `shop-old` is still running version 1.0, and its `PORTS` column says `0.0.0.0:80->8080/tcp`. A port is a number that says which program a request is for, and only one program can use a port at a time.
+  - Run `docker stop shop-old` to stop the old version and free port 80.
+  - Run `docker rm shop` to remove the container that never started. Two containers can't have the same name, so the new one can't be called `shop` while this one exists.
+  - Run `docker run -d --name shop -p 80:8080 shop:2.0` to start the new version. `-p` publishes a port, which means it connects a port outside the container to one inside. The outside port comes first.
+  - Run `docker ps`. `shop` has port 80 now.
+  - Run `curl http://localhost`. `curl` requests a page and prints it, and this one says version 2.0.
+  - Run `validate` to test your fix.
+solution:
+  - docker stop shop-old
+  - docker rm shop
+  - docker run -d --name shop -p 80:8080 shop:2.0
+debrief:
+  issue: |
+    `shop-old` was still running version 1.0 on port 80, and two containers can't publish the same port. Docker created the new `shop` container but couldn't start it.
+  fix:
+    - command: |-
+        docker stop shop-old
+        docker rm shop
+        docker run -d --name shop -p 80:8080 shop:2.0
+      parts:
+        - ["`docker stop`", "Ends the program in a container, which frees its ports"]
+        - ["`docker rm`", "Removes a stopped container, which frees its name"]
+        - ["`-p 80:8080`", "Connects port 80 to port 8080 in the container (short for `--publish`)"]
+        - ["`shop:2.0`", "The image `shop` with the tag `2.0`. A tag usually says which version it is"]
+  note: |
+    Once port 80 is free, `docker start shop` works too. The failed `docker run` left behind a container with the right name and port, and this starts it.
+
+    `shop-old` still exists. Remove it with `docker rm shop-old` when you're sure you won't go back to it.
+  seen: |
+    The other program doesn't have to be a container. On a Mac, AirPlay Receiver uses port 5000, which is also the default for Flask. You get the same kind of error, and nothing in `docker ps` explains it.
+  question: What does `-p 80:8080` mean?
+  answer: |
+    It publishes a port. Requests to port 80 go to port 8080 in the container.

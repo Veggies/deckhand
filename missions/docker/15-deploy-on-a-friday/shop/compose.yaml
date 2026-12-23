@@ -1,0 +1,10 @@
+services:
+  web:
+    image: shop:2.0
+    ports:
+      - "80:80"
+    volumes:
+      - orders:/data
+
+volumes:
+  orders:

@@ -1,0 +1,6 @@
+#!/bin/sh
+if products=$(wget -q -T 2 -O - "http://$DB_HOST:5432/products.csv" 2>/dev/null); then
+  printf 'Content-Type: text/csv\r\n\r\n%s\n' "$products"
+else
+  printf 'Status: 503 Service Unavailable\r\nContent-Type: text/plain\r\n\r\nno database\n'
+fi

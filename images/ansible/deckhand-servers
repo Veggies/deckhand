@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Runs the servers that Ansible manages. Used by the mission scripts, not by the player.
+#
+#   deckhand-servers reset NAME...     remove all servers and start these as new ones
+#   deckhand-servers up NAME [IP]      start one server
+#   deckhand-servers down NAME         stop it, delete its files
+#   deckhand-servers exec NAME CMD...  run a command on it without SSH
+#   deckhand-servers list              print "NAME IP" for each running server
+#
+# The addresses are 10.20.0.11, 10.20.0.12 and so on, in the order given to reset.
+# A server is a set of namespaces (network, processes, hostname, mounts) whose root
+# directory is /opt/server-files plus its own changes. The changes are kept in memory.
+set -eu
+dir=/srv/servers        # one folder per server
+keys=/var/lib/deckhand/host-keys
+bridge=servers0
+
+prepare() {
+  mkdir -p "$dir" "$keys"
+  mountpoint -q "$dir" || mount -t tmpfs -o mode=755 servers "$dir"
+  if ! ip link show "$bridge" >/dev/null 2>&1; then
+    ip link add "$bridge" type bridge
+    ip addr add 10.20.0.1/24 dev "$bridge"
+    ip link set "$bridge" up
+  fi
+}
+
+down() {
+  local n=$1
+  [ -d "$dir/$n" ] || return 0
+  # Ending the server's first process ends all of its processes.
+  if [ -s "$dir/$n/pid" ]; then
+    kill -9 "$(cat "$dir/$n/pid")" 2>/dev/null || true
+    while kill -0 "$(cat "$dir/$n/pid")" 2>/dev/null; do sleep 0.02; done
+  fi
+  ip link del "v-$n" 2>/dev/null || true
+  ip netns del "$n" 2>/dev/null || true
+  umount -l "$dir/$n/root" 2>/dev/null || true
+  rm -rf "${dir:?}/$n"
+}
+
+up() {
+  local n=$1 ip=${2:-}
+  [ -n "$ip" ] || ip="10.20.0.$((11 + $(ls "$dir" | wc -l)))"
+  down "$n"
+  local d="$dir/$n" r="$dir/$n/root"
+  mkdir -p "$d/changes" "$d/work" "$r"
+  mount -t overlay overlay -o "lowerdir=/opt/server-files,upperdir=$d/changes,workdir=$d/work" "$r"
+  echo "$ip" > "$d/ip"
+
+  # A server keeps its SSH host key when it is replaced, so the player gets no
+  # "host identification has changed" error after a restart of the mission.
+  [ -f "$keys/$n" ] || ssh-keygen -q -t ed25519 -N '' -C "$n" -f "$keys/$n"
+  install -m 600 "$keys/$n" "$r/etc/ssh/ssh_host_ed25519_key"
+  install -m 644 "$keys/$n.pub" "$r/etc/ssh/ssh_host_ed25519_key.pub"
+  echo "HostKey /etc/ssh/ssh_host_ed25519_key" > "$r/etc/ssh/sshd_config.d/deckhand.conf"
+  echo "$n" > "$r/etc/hostname"
+  printf '127.0.0.1 localhost\n127.0.1.1 %s\n' "$n" > "$r/etc/hosts"
+
+  ip netns add "$n"
+  ip link add "v-$n" type veth peer name eth0 netns "$n"
+  ip link set "v-$n" master "$bridge" up
+  ip -n "$n" link set lo up
+  ip -n "$n" addr add "$ip/24" dev eth0
+  ip -n "$n" link set eth0 up
+
+  # $1 is the server's root directory and $2 its name.
+  setsid ip netns exec "$n" unshare --pid --fork --kill-child --uts --ipc --mount bash -c '
+    hostname "$2"
+    mount --rbind /dev "$1/dev"
+    mount -t proc proc "$1/proc"
+    mount -t sysfs -o ro sysfs "$1/sys"
+    mount -t tmpfs tmpfs "$1/run"
+    mkdir -p "$1/run/sshd" "$1/run/lock"
+    cd "$1"
+    exec env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+      chroot . tini -g -- sh -c "service ssh start; exec sleep infinity"
+  ' server "$r" "$n" </dev/null >"$d/log" 2>&1 &
+
+  # Wait until sshd answers, and find the first process of the server.
+  local i p
+  for i in $(seq 250); do
+    if p=$(first_process "$n") && [ -n "$p" ] && (exec 3<>"/dev/tcp/$ip/22") 2>/dev/null; then
+      echo "$p" > "$d/pid"; return 0
+    fi
+    sleep 0.02
+  done
+  echo "server $n did not start:" >&2; cat "$d/log" >&2; return 1
+}
+
+first_process() {
+  local p
+  for p in $(ip netns pids "$1" 2>/dev/null); do
+    [ "$(cat "/proc/$p/comm" 2>/dev/null)" = tini ] && { echo "$p"; return 0; }
+  done
+  return 1
+}
+
+known_hosts() { # lets SSH recognise every server by its address and name
+  local d n
+  for d in "$dir"/*/; do
+    [ -f "$d/ip" ] || continue
+    n=$(basename "$d")
+    echo "$n,$(cat "$d/ip") $(cut -d' ' -f1,2 "$keys/$n.pub")"
+  done > /etc/ssh/ssh_known_hosts
+}
+
+cmd=${1:-}; shift || true
+case $cmd in
+  reset)
+    prepare
+    # Ansible keeps SSH connections open for a minute. Close those to old servers.
+    pkill -f '^ssh: /root/.ansible/cp/' || true
+    for d in "$dir"/*/; do [ -d "$d" ] && down "$(basename "$d")"; done
+    i=11; for n in "$@"; do up "$n" "10.20.0.$i"; i=$((i + 1)); done
+    known_hosts ;;
+  up)   prepare; up "$@"; known_hosts ;;
+  down) down "$1"; known_hosts ;;
+  exec)
+    p=$(cat "$dir/$1/pid"); shift
+    exec nsenter -t "$p" --all --root --wd -- "$@" ;;
+  list)
+    for d in "$dir"/*/; do
+      [ -s "$d/pid" ] && kill -0 "$(cat "$d/pid")" 2>/dev/null && echo "$(basename "$d") $(cat "$d/ip")"
+    done; true ;;
+  *) echo "usage: deckhand-servers reset|up|down|exec|list" >&2; exit 2 ;;
+esac

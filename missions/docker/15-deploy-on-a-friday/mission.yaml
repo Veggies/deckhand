@@ -1,0 +1,63 @@
+id: docker-15
+track: docker
+number: 15
+name: Deploy on a Friday
+xp: 200
+user: root
+briefing: |
+  Version 2.0 of the shop can't take card payments. Go back to the last good version, and don't lose any orders. The project is in `/work/shop`.
+goals:
+  - "Card and invoice payments work and charge the right total"
+  - "`http://localhost/orders` lists all 8 orders with no duplicates"
+  - "The Compose file has the version that's running, and the orders are in the volume"
+practise:
+  - 'Finding the last version that worked.'
+  - 'Checking where a container saves its data before you replace it.'
+  - 'Rolling back a service with Compose.'
+hints:
+  - |
+    Before you change the version, find out two things. Which older version worked without problems, and where has 2.0 been saving the new orders?
+  - |
+    `cat /work/shop/deploys.log` shows how each version did. Then compare the folder that `docker logs shop-web-1` mentions with the volume in `/work/shop/compose.yaml`.
+  - |
+    You want 1.4, because 1.5 charged the wrong total. Version 2.0 saves orders in `/srv/shop/orders.txt`, which only exists inside the container, and 1.4 reads `/data/orders.txt` in the volume. Copy the file out with `docker cp` first, then change the tag in `compose.yaml` and run `docker compose up -d`. Once 1.4 is up, copy the file to its place in the volume.
+guide:
+  - Run `cd /work/shop`, then `cat deploys.log`. Version 1.5 charged the wrong total and was replaced by 1.4 the same day, so 1.4 is the last one that worked.
+  - Run `docker images` to check that you still have `shop:1.4`.
+  - Run `cat compose.yaml`. The service `web` uses `shop:2.0`, and the volume `orders` is mounted at `/data`.
+  - Run `docker logs shop-web-1`. Version 2.0 copied the 5 old orders from `/data/orders.txt`, but it saves everything in `/srv/shop/orders.txt`, which isn't in the volume. As in Mission 8, those orders are deleted if you replace the container now.
+  - Run `docker cp shop-web-1:/srv/shop/orders.txt orders.txt` to copy the file out of the container.
+  - Run `cat orders.txt`. Don't go on until you see all 8 orders, from 1001 to 1008.
+  - Run `nano compose.yaml` and change `shop:2.0` to `shop:1.4`.
+  - Run `docker compose up -d`. Compose replaces the container with one that runs version 1.4.
+  - Run `curl http://localhost/orders`. You only get 5 orders, because version 1.4 reads the file in the volume.
+  - Run `docker cp orders.txt shop-web-1:/data/orders.txt` to replace that file with your complete one.
+  - Run `curl http://localhost/orders` again. Now you have all 8.
+  - Run `curl 'http://localhost/total?item=mug&quantity=2&pay=card'` to get the total for 2 mugs paid by card. One mug costs $12, so the answer is $24. Put `invoice` in place of `card` to test the other way to pay.
+  - Run `validate` to test your fix.
+solution:
+  - cd /work/shop
+  - docker cp shop-web-1:/srv/shop/orders.txt orders.txt
+  - sed -i 's/shop:2.0/shop:1.4/' compose.yaml
+  - docker compose up -d
+  - docker cp orders.txt shop-web-1:/data/orders.txt
+debrief:
+  issue: |
+    Version 2.0 couldn't process card payments, and it also saved the orders in `/srv/shop` while the Compose file still mounted the volume at `/data`. Every order since the deploy was only inside the container. Going back to 1.4 without copying them out first would've deleted them.
+  fix:
+    - command: docker cp shop-web-1:/srv/shop/orders.txt orders.txt
+    - command: |-
+        # The lines to change in compose.yaml
+        services:
+          web:
+            image: shop:1.4
+    - command: |-
+        docker compose up -d
+        docker cp orders.txt shop-web-1:/data/orders.txt
+  note: |
+    This was quick because every version has its own tag and the older images were still there. If you tag everything `latest`, the Compose file can't tell you which version to go back to.
+  seen: |
+    The official `postgres` image moved its data folder in version 18, and plenty of Compose files still mount the old one, `/var/lib/postgresql/data`. Read the release notes before you change a database's version, and make a backup even if they look harmless.
+  question: What do you check before you roll back a container to an older version?
+  answer: |
+    Which version last worked, and whether you still have its image. Then look at the data. Find out where the current version saves it and whether the older version can read it. Anything that's only inside the container has to be copied out first, because it's deleted with the container.

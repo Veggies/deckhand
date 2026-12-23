@@ -1,0 +1,5 @@
+page-server 4.2
+search-index 2.8
+image-tools 7.1
+pdf-export 3.0
+spell-check 1.9

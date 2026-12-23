@@ -1,0 +1,62 @@
+id: docker-17
+track: docker
+number: 17
+name: Exit code 137
+xp: 300
+user: root
+briefing: |
+  A container stops with exit code 137 and never finishes its report. The project is in `/work/sales`.
+goals:
+  - "The finished report is in `/work/sales/reports/2026-12-21.txt`"
+  - "The report can finish with a memory limit of 128 MB or less in `compose.yaml`"
+practise:
+  - 'Finding out what exit code 137 means for a container.'
+  - 'Watching how much memory a container uses.'
+  - 'Setting a memory limit in a Compose file.'
+hints:
+  - |
+    The log just ends halfway, without an error. Something outside the program stopped it, and Docker keeps the reason in the container's state.
+  - |
+    Run `docker inspect -f '{{json .State}}' sales-report` and find `OOMKilled`. Then run `docker compose up -d` in `/work/sales`, with `docker stats sales-report` straight after it, and watch how close the memory use gets to the limit.
+  - |
+    The job needs more than its limit of 20 MB, so the system kills it. Raise `mem_limit` in `/work/sales/compose.yaml`, but don't go over 128 MB. Run `docker compose up -d` again and give the job time to finish.
+guide:
+  - Run `cd /work/sales`, then `docker compose ps -a`. The status of `sales-report` is `Exited (137)`.
+  - Run `docker logs sales-report`. The program was still loading orders when it got cut off. The last line is `Killed`.
+  - Run `docker inspect -f '{{json .State}}' sales-report` and look for `"OOMKilled":true`. OOM stands for "out of memory". The container reached its memory limit, and the program was killed for it.
+  - Run `cat compose.yaml`. `mem_limit` is the most memory the container can use, and it's set to `20m`, which is 20 MB. December 21 had 220,000 orders, far more than the days before it.
+  - Run `docker compose up -d` to start the job again, and `docker stats sales-report` straight after it. The `MEM USAGE / LIMIT` column climbs to almost `20MiB / 20MiB`, and then the program is killed again. Press `Ctrl+C` to get your prompt back.
+  - "Run `nano compose.yaml` and change `mem_limit: 20m` to `mem_limit: 128m`, the highest limit this mission allows."
+  - Run `docker compose up -d`, then `docker stats sales-report` straight after it. Memory use now peaks between 50 and 60 MiB. When the numbers drop to zero the job is finished, so press `Ctrl+C`.
+  - Run `docker compose ps -a`. It says `Exited (0)` now, so the job finished without an error.
+  - Run `cat reports/2026-12-21.txt` to read the finished report.
+  - Run `validate` to test your fix.
+solution:
+  - cd /work/sales
+  - |-
+    sed -i 's/mem_limit: 20m/mem_limit: 128m/' compose.yaml
+  - docker compose up -d
+  - docker wait sales-report
+debrief:
+  issue: |
+    The program keeps all of the day's orders in memory, and December 21 had more than three times as many as the day before. The container reached its limit of 20 MB, and the Linux kernel killed the program.
+
+    Exit code 137 is 128 plus 9, and 9 is the number of the `KILL` signal. That signal ends a program immediately, before it can write an error or finish the report.
+  fix:
+    - command: |-
+        # The lines to change in compose.yaml
+        services:
+          sales-report:
+            mem_limit: 128m
+      parts:
+        - ["`mem_limit: 128m`", "The most memory the container can use, here 128 MB"]
+    - command: docker compose up -d
+  note: |
+    `docker kill` gives you exit code 137 too, and so does `docker stop` when a program doesn't stop within 10 seconds. Check `OOMKilled` before you blame memory.
+
+    With `docker run`, you set the same limit with `--memory`, for example `--memory 128m`.
+  seen: |
+    Large JavaScript builds do this a lot. `npm run build` works on a laptop with 16 GB, then dies with exit code 137 on a small build machine. The output rarely mentions memory.
+  question: A container stopped with exit code 137. What do you check first?
+  answer: |
+    `OOMKilled`, with `docker inspect`. If it's true, the container reached its memory limit. Either the limit is too low or the program uses more memory than it should. If it's false, something else sent the `KILL` signal, for example `docker kill`.

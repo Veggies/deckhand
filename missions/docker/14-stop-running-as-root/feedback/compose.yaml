@@ -1,0 +1,10 @@
+services:
+  web:
+    image: feedback
+    ports:
+      - "80:8080"
+    volumes:
+      - messages:/data
+
+volumes:
+  messages:

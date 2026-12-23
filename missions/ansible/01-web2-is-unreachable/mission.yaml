@@ -1,0 +1,69 @@
+id: ansible-01
+track: ansible
+number: 1
+name: web2 is UNREACHABLE!
+xp: 100
+user: root
+briefing: |
+  Your team uses Ansible to manage three web servers, but Ansible can only connect to one of them. It connects to `web1`, it reports `web2` as `UNREACHABLE!`, and it doesn't mention `web3` at all. All three servers are running normally. Your terminal is on the machine where Ansible is installed.
+
+  Ansible is a tool that runs the same task on many servers from one machine.
+  - An inventory is the file that tells Ansible which servers exist and how to connect to them. Your team's inventory is `/work/inventory.ini`.
+  - SSH is the standard way to log in to a Linux server from another machine. Ansible connects to servers over SSH, and the SSH login is already set up on all three servers.
+
+  Your team also keeps an up-to-date list of its servers in `/work/servers.txt`, but Ansible doesn't read that list.
+goals:
+  - 'The inventory file `/work/inventory.ini` includes servers named `web1`, `web2` and `web3`'
+  - 'When Ansible connects to `web1`, `web2` or `web3`, it reaches the server that has that name in `/work/servers.txt`'
+  - 'Every server in `/work/inventory.ini` responds to Ansible when you run `validate`'
+practise:
+  - 'Reading and editing an Ansible inventory.'
+  - 'Testing whether Ansible can connect to your servers.'
+  - 'Reading an `UNREACHABLE!` error.'
+hints:
+  - |
+    All three servers are running, so the problem is in how Ansible tries to reach them. Look at the file that tells Ansible which servers exist.
+  - |
+    In `/work`, run `ansible all -i inventory.ini -m ping` to see which servers answer. Then run `cat inventory.ini` and `cat servers.txt`, and compare the two files. What is different about `web2` and `web3`?
+  - |
+    `web2` has an old address in the inventory, and `web3` isn't in the inventory at all. Open the inventory with `nano inventory.ini` and change the address of `web2` to the one in `servers.txt`. Then add a line for `web3` in the same form as the other two.
+guide:
+  - Run `cat inventory.ini` to read the inventory. It has a line for `web1` and a line for `web2`. The line that starts with `#` is a comment, which Ansible ignores.
+  - Run `ansible all -i inventory.ini -m ping`. `web1` answers with `pong`. `web2` is `UNREACHABLE!`, and the error says that Ansible tried to connect to `10.20.0.22`. You can ignore the rest of the output in this mission.
+  - Run `cat servers.txt`. `web2` moved to `10.20.0.12`, and `web3` was added with the address `10.20.0.13`.
+  - Run `nano inventory.ini` to open the inventory in a text editor. Change the address on the `web2` line to `10.20.0.12`.
+  - Add a new line below it that says `web3 ansible_host=10.20.0.13`.
+  - Press `Ctrl+O` and then `Enter` to save the file, and press `Ctrl+X` to close the editor.
+  - Run `ansible all -i inventory.ini -m ping` again. All three servers answer with `pong`, so you can run `validate`.
+solution:
+  - echo 'web1 ansible_host=10.20.0.11' > /work/inventory.ini
+  - echo 'web2 ansible_host=10.20.0.12' >> /work/inventory.ini
+  - echo 'web3 ansible_host=10.20.0.13' >> /work/inventory.ini
+debrief:
+  issue: |
+    Your team's inventory was out of date. `web2` had moved to a new address, but the inventory still had the old address, so Ansible tried to connect to an address that no server uses anymore. `web3` was never added to the inventory. Ansible only works with the servers in its inventory, so it didn't try to connect to `web3` and didn't report an error for it.
+  fix:
+    - command: web2 ansible_host=10.20.0.12
+      parts:
+        - ["`web2`", The name Ansible uses for this server in commands and in its output]
+        - ["`ansible_host=`", The setting for the address Ansible connects to]
+        - ["`10.20.0.12`", The current address of `web2`]
+    - command: web3 ansible_host=10.20.0.13
+      parts:
+        - ["`web3`", The name of the server you're adding]
+        - ["`ansible_host=10.20.0.13`", The address of `web3`]
+    - command: ansible all -i inventory.ini -m ping
+      parts:
+        - ["`ansible`", Runs one task on the servers you choose]
+        - ["`all`", "Chooses every server in the inventory. You can write a name such as `web2` here instead."]
+        - ["`-i inventory.ini`", "The inventory file to use (`-i` is short for `--inventory`)"]
+        - ["`-m ping`", "The module to run (`-m` is short for `--module-name`)"]
+  note: |
+    The first two lines go in `inventory.ini`. The third is the command that tests them. The `solution` command writes the whole file again with `echo`, where `>` replaces the contents of a file and `>>` adds a line to the end. Editing the file in `nano` or `vim` gives the same result.
+
+    A module is a small program that Ansible runs on a server to do one job. The `ping` module checks that Ansible can log in over SSH and run a module there. It isn't the same as the Linux `ping` command, which only checks that a machine answers on the network.
+  seen: |
+    A server is replaced or moved and gets a new address, but nobody updates the inventory. Ansible reports the old address as `UNREACHABLE!`. A new server that's missing from the inventory is harder to notice, because it gets no updates and Ansible shows no error.
+  question: What is an Ansible inventory?
+  answer: |
+    It's the list of servers that Ansible manages, together with the settings it needs to connect to them, such as their addresses. Ansible doesn't run anything on a server that isn't in the inventory.

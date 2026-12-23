@@ -1,0 +1,3 @@
+#!/bin/sh
+# Exits 0 when the Docker daemon in this container answers.
+exec docker version >/dev/null 2>&1

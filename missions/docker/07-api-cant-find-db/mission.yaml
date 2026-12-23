@@ -1,0 +1,57 @@
+id: docker-07
+track: docker
+number: 7
+name: The API can't find the database
+xp: 150
+user: root
+briefing: |
+  The API is running, but it can't connect to its database.
+goals:
+  - "The `api` container connects to the database by name"
+  - "`http://localhost:8080/products` lists all 3 products"
+  - "The products are still in the database"
+practise:
+  - "Reading a container's settings with `docker inspect`."
+  - 'Connecting two containers over a Docker network.'
+  - 'Replacing a container to change one of its settings.'
+hints:
+  - |
+    Both containers are running, but the API answers with an error when you ask it for the products. Find out where it's looking for the database.
+  - |
+    Run `docker logs api` to see the address it uses, then `cat /work/shop/start-api.sh` to see where that address was set. Remember that `api` runs in a container of its own.
+  - |
+    `api` looks for the database at `localhost`, which inside a container means that container itself. Remove `api` and start it again with the command from `start-api.sh`, but set `DB_HOST` to the name of the database container.
+guide:
+  - Run `docker ps`. Both `api` and `db` are running.
+  - Run `curl http://localhost:8080/products`. All you get is `The products are not available right now.`
+  - Run `docker logs api`. The last line says it couldn't connect to the database at `localhost:5432`, with the reason `Connection refused`.
+  - Run `docker logs db`. The database is ready for connections on port 5432, so the problem is on the `api` side.
+  - Run `cat /work/shop/start-api.sh`. This is the command that started `api`, and it sets `DB_HOST=localhost`. `localhost` always means the machine a program is running on. For a program in a container, that's the container.
+  - Run `docker inspect api` to see all of the container's settings, and find `Networks`. It's on `shop-net`, and if you do the same for `db` you'll see it is too. Containers on the same Docker network can reach each other by name, so `api` can use `db` as the address.
+  - Run `docker rm -f api`. `-f` stops the container before removing it. As in Mission 2, you can't change `-e` on a container that already exists.
+  - Run `docker run -d --name api --network shop-net -p 8080:8080 -e DB_HOST=db shop-api:1.0`. It's the command from the script, with `db` instead of `localhost`.
+  - Run `curl http://localhost:8080/products` again. You get the 3 products.
+  - Run `validate` to test your fix.
+solution:
+  - docker rm -f api
+  - docker run -d --name api --network shop-net -p 8080:8080 -e DB_HOST=db shop-api:1.0
+debrief:
+  issue: |
+    `api` was started with `DB_HOST=localhost`. That's correct when both programs run on the same machine without containers. Inside a container, `localhost` is the container itself, so `api` looked for the database in its own container and found nothing on port 5432.
+  fix:
+    - command: |-
+        docker rm -f api
+        docker run -d --name api --network shop-net -p 8080:8080 -e DB_HOST=db shop-api:1.0
+      parts:
+        - ["`-f`", "Stops the container first if it's running (short for `--force`)"]
+        - ["`--network shop-net`", "Puts the container on the `shop-net` network, where `db` already is"]
+        - ["`-e DB_HOST=db`", "Tells `api` that the database is at `db`, the name of the database container"]
+  note: |
+    `db` has no `-p` option and doesn't need one. Containers on the same network reach each other's ports directly, and `-p` is only for requests from outside.
+
+    `start-api.sh` still has the old value unless you edited it. In real work you'd fix the script too, or the next person to run it gets the same error.
+  seen: |
+    Node, Django and Rails projects usually keep the database address in a settings file such as `.env`, and on a laptop it says `localhost:5432`. That file gets copied into the container unchanged.
+  question: Why shouldn't you use a container's IP address to connect to it?
+  answer: |
+    Because it changes. Docker can give a container a different IP address each time it's started or replaced. The name stays the same, and on a network you create, Docker translates that name to the current address.

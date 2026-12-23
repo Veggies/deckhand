@@ -1,0 +1,48 @@
+id: docker-01
+track: docker
+number: 1
+name: Hello, container
+xp: 100
+user: root
+briefing: |
+  The hello page won't load. You have an image for it, but its container was never started.
+goals:
+  - "A container is running from the image"
+  - "The hello page loads"
+practise:
+  - 'Checking which images you have and which containers are running.'
+  - 'Starting a container from an image.'
+  - 'Keeping it running in the background.'
+hints:
+  - |
+    You already have the image. Check whether any container is running from it.
+  - |
+    Run `docker images` to list your images, then `docker ps` to list the running containers. You'll find `hello-page` in the first list only.
+  - |
+    Start a container from the `hello-page` image with `docker run`. Put `-d` before the image name, so the container runs in the background and you get your prompt back.
+guide:
+  - Run `docker images`. An image is a read-only package with a program and the files it needs to run. You already have `hello-page`, so there's nothing to download.
+  - Run `docker ps`. This lists running containers. A container is what you start from an image to run its program, and you don't have any running yet, so you only see column headings.
+  - Run `docker run -d hello-page`. This creates a container from the image and starts it in the background. The long string of letters and numbers it prints is the new container's ID. If you don't get your prompt back, you left out `-d`. Press `Ctrl+C` to stop the container and run the command again with it.
+  - Run `docker ps` again. Your container is in the list with a status that starts with `Up`. Docker gave it a random name because you didn't pick one.
+  - Run `validate` to test your fix.
+solution:
+  - docker run -d hello-page
+debrief:
+  issue: |
+    You had the `hello-page` image, but nothing was running from it. An image is only the package, and its program doesn't run until you start a container.
+  fix:
+    - command: docker run -d hello-page
+      parts:
+        - ["`docker run`", Creates a new container from an image and starts it]
+        - ["`-d`", "Runs it in the background, so you get your prompt back (short for `--detach`)"]
+        - ["`hello-page`", The image to start from]
+  note: |
+    Every `docker run` makes another container, even when the image is the same, and each one gets a random name. You can pick your own with `--name`, which you'll do in the next mission.
+
+    You can't open this page in your own browser, because the container is on its own private network. Mission 4 covers how to connect a port.
+  seen: |
+    You run `docker pull nginx`, see it in `docker images` and wonder why the page won't load. Pulling only downloads the image.
+  question: What's the difference between an image and a container?
+  answer: |
+    An image is a read-only package with a program and the files it needs. A container is what you create from an image to run that program. You can create as many containers as you want from the same image.

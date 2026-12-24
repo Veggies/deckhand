@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-docker run -dit --network host hello-page
+docker run -dit --network host hello-container

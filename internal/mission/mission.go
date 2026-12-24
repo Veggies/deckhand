@@ -249,7 +249,6 @@ func (m *Mission) check(dir string) []string {
 			}
 		}
 	}
-	text("debrief.seen", m.Debrief.Seen)
 	text("debrief.question", m.Debrief.Question)
 	text("debrief.answer", m.Debrief.Answer)
 	for _, s := range scripts {

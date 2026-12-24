@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-# Named after it was started, and the old container is removed.
-docker rm brave_turing
+# The old container is renamed instead of removed, and the new one gets its name later.
+docker rename orders orders-old
 docker rename "$(docker run -d --env ORDERS_MODE=live orders)" orders

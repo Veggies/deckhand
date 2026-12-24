@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-docker run hello-page -d
+docker run hello-container -d

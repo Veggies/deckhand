@@ -9,7 +9,7 @@ chmod 1777 /root-fs/tmp
 cp /bin/busybox /root-fs/bin/busybox
 chroot /root-fs /bin/busybox --install -s /bin
 cp /etc/passwd /etc/group /root-fs/etc/
-if [ "$name" = hello-page ]; then
+if [ "$name" = hello-container ]; then
   mkdir /root-fs/www
   cp /src/index.html /root-fs/www/
   cp /src/start.sh /root-fs/start.sh

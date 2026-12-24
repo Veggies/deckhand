@@ -145,7 +145,8 @@ func (p *complete) update(msg tea.Msg) tea.Cmd {
 }
 
 // debriefText has the three columns of the mockup, then the fix and the
-// answer. Narrow windows keep the order of the lesson template.
+// answer. Narrow windows keep the order of the lesson template. A mission
+// without Seen has two columns.
 func debriefText(m *mission.Mission, w int) string {
 	d := m.Debrief
 	broke := func(w int) string { return section("What broke", prose(d.Issue, w)) }
@@ -160,7 +161,17 @@ func debriefText(m *mission.Mission, w int) string {
 	// Not in the briefing, because it gives away the fix.
 	practiced := section("You practiced", bullets(m.Practise, wide))
 	if w < columnsFrom || w == unwrapped {
-		return strings.Join([]string{broke(w), fix, seen(w), question(w), answer, practiced}, "\n\n")
+		parts := []string{broke(w), fix}
+		if d.Seen != "" {
+			parts = append(parts, seen(w))
+		}
+		return strings.Join(append(parts, question(w), answer, practiced), "\n\n")
+	}
+	if d.Seen == "" {
+		half := (w - columnGap) / 2
+		return strings.Join([]string{
+			columns([]int{half, half}, broke(half), question(half)), fix, answer, practiced,
+		}, "\n\n")
 	}
 	third := (w - 2*columnGap) / 3
 	return strings.Join([]string{

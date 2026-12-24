@@ -55,7 +55,7 @@ func ID(track string, number int) string { return fmt.Sprintf("%s-%02d", track, 
 // exist yet. Only the Docker names are approved.
 var planned = map[string][]string{
 	"docker": {
-		"Hello, container",
+		`"Hello, container!"`,
 		"Check the logs",
 		"Get a shell",
 		"Port 80 is taken",

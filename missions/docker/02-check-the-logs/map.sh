@@ -4,10 +4,7 @@ orders_containers | head -n 4 | while read -r pid status name; do
   ok=false label="no answer"
   if [ "$status" = running ]; then
     status=up
-    case $(orders_mode "$pid" 0.2) in
-      live) ok=true label= ;;
-      test) label="test orders only" ;;
-    esac
+    [ -n "$(orders_mode "$pid" 0.2)" ] && ok=true label=
   fi
   echo "$name|$status|$ok|$label"
 done | jq -Rcn '

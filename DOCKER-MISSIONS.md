@@ -2,60 +2,56 @@
 
 The text of all 20 missions in the order you see it in the game. The hints, guide and fix give away the answers.
 
-## 1. Hello, container
+## 1. "Hello, container!"
 
-The hello page won't load. You have an image for it, but its container was never started.
+No container is running from the `hello-container` image.
 
 **Goals**
 
-- A container is running from the image
-- The hello page loads
+- A container is running from the `hello-container` image.
 
 **Hints**
 
-1. You already have the image. Check whether any container is running from it.
-2. Run `docker images` to list your images, then `docker ps` to list the running containers. You'll find `hello-page` in the first list only.
-3. Start a container from the `hello-page` image with `docker run`. Put `-d` before the image name, so the container runs in the background and you get your prompt back.
+1. How do you start a container from an image?
+2. Use `docker --help` to investigate docker commands. Note that `docker start` only works for existing stopped containers.
+3. Start a container from the `hello-container` image with `docker run`.
 
 **Guide**
 
-1. Run `docker images`. An image is a read-only package with a program and the files it needs to run. You already have `hello-page`, so there's nothing to download.
-2. Run `docker ps`. This lists running containers. A container is what you start from an image to run its program, and you don't have any running yet, so you only see column headings.
-3. Run `docker run -d hello-page`. This creates a container from the image and starts it in the background. The long string of letters and numbers it prints is the new container's ID. If you don't get your prompt back, you left out `-d`. Press `Ctrl+C` to stop the container and run the command again with it.
-4. Run `docker ps` again. Your container is in the list with a status that starts with `Up`. Docker gave it a random name because you didn't pick one.
+1. Run `docker images` to view the list of all available images.
+   - An image is a read-only package with a program and the files it needs to run. You will use this to create containers.
+2. Run `docker ps` to list all running containers.
+   - A container runs the programs from a selected image.
+3. Run `docker run -d hello-container` to create a container from the image and start it in the background.
+   - Use the `-d` argument to start the container in the background. Without `-d`, your terminal would be stuck viewing the container's output and you wouldn't be able to type anything into your prompt without stopping the container.
+4. Run `docker ps` again to view your now running `hello-container` container. Verify that the container is running by examining the `STATUS` column and ensuring that the status of the container using the `hello-container` image starts with `Up`.
 5. Run `validate` to test your fix.
 
 ### After you finish mission 1
 
 **The issue**
 
-You had the `hello-page` image, but nothing was running from it. An image is only the package, and its program doesn't run until you start a container.
+No container was running utilizing the `hello-container` image.
 
 **The fix**
 
 ```
-docker run -d hello-page
+docker run -d hello-container
 ```
 
 | Part | What it does |
 |---|---|
 | `docker run` | Creates a new container from an image and starts it |
-| `-d` | Runs it in the background, so you get your prompt back (short for `--detach`) |
-| `hello-page` | The image to start from |
+| `-d` | Runs the container in the background |
+| `hello-container` | The image used to run the container |
 
 **Note**
 
-Every `docker run` makes another container, even when the image is the same, and each one gets a random name. You can pick your own with `--name`, which you'll do in the next mission.
-
-You can't open this page in your own browser, because the container is on its own private network. Mission 4 covers how to connect a port.
-
-**Where it happens**
-
-You run `docker pull nginx`, see it in `docker images` and wonder why the page won't load. Pulling only downloads the image.
+Every `docker run` makes a new container even if an existing container is using the same image. Each container is assigned a random name, but you can specify a container name utilizing the `--name` argument.
 
 **Question:** What's the difference between an image and a container?
 
-**Answer:** An image is a read-only package with a program and the files it needs. A container is what you create from an image to run that program. You can create as many containers as you want from the same image.
+**Answer:** An image is a read-only package with a program and the files it needs. A container is what is used to run the program in the image.
 
 **You practiced**
 
@@ -67,59 +63,60 @@ You run `docker pull nginx`, see it in `docker images` and wonder why the page w
 
 ## 2. Check the logs
 
-The orders app is down. Its container stopped right after it started.
+The `orders` container has encountered an error.
 
 **Goals**
 
-- A container named `orders` is running
-- The app is taking live orders
+- A container named `orders` is running with the `Up` status.
 
 **Hints**
 
-1. Docker keeps a stopped container and everything its program printed. Find the container and read its log.
-2. Run `docker ps -a` to list every container, including the stopped ones. Then run `docker logs` with the container's name after it. The error tells you which setting is missing.
-3. The program needs `ORDERS_MODE` set to `live`. That's an environment variable, a setting a program reads when it starts. Start a new container from the `orders` image with `docker run -d`, and before the image name, use `--name` to call it `orders` and `-e` to set the variable.
+1. Run `docker logs` with the name of the stopped container. Does anything look wrong?
+2. Use `-e` to set environment variables and `--name` to set the name of the container when using `docker run`.
+3. You can't run two containers with the same name and you can't edit the existing broken container. How do you get rid of the broken one?
 
 **Guide**
 
-1. Run `docker ps`. The list is empty, because it only shows running containers.
-2. Run `docker ps -a` to include the stopped ones. There's a container called `brave_turing`, made from the `orders` image, with the status `Exited (1)`. The 1 is the program's exit code, and anything other than 0 means it ended with an error.
-3. Run `docker logs brave_turing`. A container's log is whatever its program printed. The last line says `ORDERS_MODE` isn't set, and that `live` is the value for real orders.
-4. Run `docker run -d --name orders -e ORDERS_MODE=live orders`. `-e` sets an environment variable, which is a setting a program reads when it starts. The first `orders` is the container's name and the last one is the image. If Docker says the name `/orders` is already in use, remove the container from your last try with `docker rm -f orders` and run this again.
-5. Run `docker ps`. The `orders` container is up.
-6. Run `docker logs orders`. The last line says the service is taking live orders.
+1. Run `docker ps -a` to list all containers including stopped ones.
+   - The `-a` argument shows all containers regardless of their status.
+2. Run `docker logs` against the stopped container to view its logs.
+   - A container's log shows the output of its program. Check the last line of the log for the error the container encountered.
+3. Run `docker rm orders` to delete the existing broken `orders` container.
+4. Run `docker run -d --name orders -e ORDERS_MODE=live orders` to start a new container with the missing environment variable.
+   - Use the `--name` argument to name the container.
+   - Use the `-e` argument to set an environment variable.
+   - Arguments for `docker run` always go before the image name.
+5. Run `docker ps` to verify that the `STATUS` of the `orders` container starts with `Up`.
+6. Run `docker logs orders` to verify that the last line says `taking live orders`.
 7. Run `validate` to test your fix.
 
 ### After you finish mission 2
 
 **The issue**
 
-The `orders` program won't run without the environment variable `ORDERS_MODE`. The container was started without it, so the program printed an error and quit. When a container's program quits, the container stops.
+The container was started without the `ORDERS_MODE` environment variable causing an error and stopping the container.
 
 **The fix**
 
 ```
+docker rm orders
 docker run -d --name orders -e ORDERS_MODE=live orders
 ```
 
 | Part | What it does |
 |---|---|
-| `--name orders` | Names the container `orders`, so it doesn't get a random name |
-| `-e ORDERS_MODE=live` | Sets the environment variable `ORDERS_MODE` to `live` in the container (short for `--env`) |
+| `docker rm orders` | Deletes the stopped `orders` container |
+| `--name orders` | Names the container `orders` |
+| `-e ORDERS_MODE=live` | Sets the `ORDERS_MODE` environment variable to `live` |
+| `orders` | The image used to run the container |
 
 **Note**
 
-Restarting the old container gives you the same error. You can't add an environment variable to a container that already exists, so you need a new one.
-
-Docker's options have to go before the image name. Anything after it is treated as the command to run in the container.
-
-**Where it happens**
-
-The official `postgres` image does exactly this. Start it without `POSTGRES_PASSWORD` and it stops right away. `docker ps` shows nothing, and the reason is in `docker logs`.
+You can't add an environment variable to an existing container, you must delete the stopped `orders` container and then create a new container with `docker run`.
 
 **Question:** A container stops right after you start it. How do you find out why?
 
-**Answer:** Read its log. Run `docker ps -a` to get the container's name and exit code, then run `docker logs` with that name to see what the program printed before it quit.
+**Answer:** Run `docker ps -a` to find the container's name, then run `docker logs` with that name to read the error.
 
 **You practiced**
 

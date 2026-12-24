@@ -6,6 +6,6 @@ deckhand-reset busybox
 docker build -q -t orders /mission/orders >/dev/null
 docker rmi busybox:1.37 >/dev/null
 docker image inspect -f '{{.Id}}' orders > /run/deckhand/orders-id
-# The teammate's attempt. The program exits with an error.
-docker run -d --name brave_turing orders >/dev/null
-docker wait brave_turing >/dev/null
+# Started without ORDERS_MODE, so the program exits with an error.
+docker run -d --name orders orders >/dev/null
+docker wait orders >/dev/null

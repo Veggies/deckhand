@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-docker create hello-page
+docker create hello-container
